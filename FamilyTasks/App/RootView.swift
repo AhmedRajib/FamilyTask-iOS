@@ -137,6 +137,11 @@ struct MainTabsView: View {
                 router.tab = .family
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { router.push(.linkPhone) }
             }
+            // `-openMyProfile` opens my own member profile (Sign out / Delete my account).
+            if args.contains("-openMyProfile") {
+                router.tab = .family
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { router.push(.memberProfile(store.me.id)) }
+            }
             // `-openTask "Pick up Ali from school"` opens that task.
             if let i = args.firstIndex(of: "-openTask"), i + 1 < args.count,
                let task = store.tasks.first(where: { $0.title == args[i + 1] }) {
@@ -170,11 +175,14 @@ struct MainTabsView: View {
     private func chrome(_ layout: LayoutClass) -> some View {
         switch layout {
         case .compact:
-            tabStacks
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+            // The bar floats over the screens; each root screen reserves its height itself
+            // (a safe-area inset on the stacks is ignored, as their navigation bar is hidden).
+            tabStacks(bottomInset: FamilyTabBar.height)
+                .overlay(alignment: .bottom) {
                     // Hidden on pushed pages such as New Task, which have their own bottom button.
                     if router.isAtRoot {
                         FamilyTabBar()
+                            .ignoresSafeArea(.keyboard, edges: .bottom)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
@@ -188,7 +196,7 @@ struct MainTabsView: View {
                         .background(Theme.background)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                tabStacks
+                tabStacks()
             }
                 .overlay(alignment: .bottomTrailing) {
                     if router.isAtRoot {
@@ -200,18 +208,21 @@ struct MainTabsView: View {
             HStack(spacing: 0) {
                 TabletSidebar()
                 Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
-                tabStacks
+                tabStacks()
             }
         }
     }
 
-    private var tabStacks: some View {
+    private func tabStacks(bottomInset: CGFloat = 0) -> some View {
         ZStack {
             // All tabs stay alive so each keeps its scroll position and navigation stack.
             ForEach(AppTab.allCases, id: \.self) { tab in
                 let isSelected = router.tab == tab
                 NavigationStack(path: router.path(for: tab)) {
                     rootView(for: tab)
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            Color.clear.frame(height: bottomInset)
+                        }
                         .navigationDestination(for: Route.self) { RouteView(route: $0) }
                 }
                 .opacity(isSelected ? 1 : 0)
@@ -277,6 +288,9 @@ struct RouteView: View {
 // MARK: - Tab bar with the centre ＋ button
 
 struct FamilyTabBar: View {
+    /// Height above the home indicator; root screens leave this much room at the bottom.
+    static let height: CGFloat = 58
+
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var store: FamilyStore
 
@@ -305,7 +319,7 @@ struct FamilyTabBar: View {
                    || store.myPlaceRequests.contains { $0.status != .pending })
         }
         .padding(.top, 8)
-        .frame(height: 58, alignment: .top)
+        .frame(height: Self.height, alignment: .top)
         // The divider sits in the background so the raised ＋ button covers it.
         .background(alignment: .top) {
             ZStack(alignment: .top) {

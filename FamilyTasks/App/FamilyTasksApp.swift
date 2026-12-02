@@ -3,6 +3,7 @@ import UserNotifications
 
 @main
 struct FamilyTasksApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var session: AppSession
     @Environment(\.scenePhase) private var scenePhase
     // Simulator checks: `simctl launch … -skipSplash` goes straight to the app.
@@ -16,6 +17,8 @@ struct FamilyTasksApp: App {
         NotificationManager.shared.session = session
         NotificationManager.shared.registerCategories()
         UNUserNotificationCenter.current().delegate = NotificationManager.shared
+        // Before anything else: a place reminder may be why iOS launched the app.
+        LocationReminders.shared.start()
         #if DEBUG
         // Simulator checks: `simctl launch … -testUrgentCall` shows the call screen for the first urgent task.
         if ProcessInfo.processInfo.arguments.contains("-testUrgentCall"),

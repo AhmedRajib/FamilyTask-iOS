@@ -22,7 +22,7 @@ struct LinkPhoneView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Text("On your other phone, open Kinflo and tap **Already use Kinflo on another phone? Scan to sign in**, then point it here.")
+                Text("On your other phone, open Kinflo and tap **Scan or enter it**, then point it here.")
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center)

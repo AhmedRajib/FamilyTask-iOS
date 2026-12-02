@@ -187,6 +187,8 @@ private struct MemberRow: View {
                     .frame(height: 6)
                 }
             }
+            // Fill the row, so an invited member (no progress bar) stays left-aligned too.
+            .frame(maxWidth: .infinity, alignment: .leading)
             if member.isInvited {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))

@@ -72,7 +72,7 @@ enum ServerOp: Codable {
 
         case .requestPlace(let r):
             var body: [String: E] = ["id": E(r.id), "place": E(r.place), "hint": E(r.hint)]
-            body["forTaskTitle"] = r.forTaskTitle.map(E.init) ?? .null
+            body["forTaskTitle"] = r.forTaskTitle.map { E($0) } ?? .null
             return ("POST", "/place-requests", Self.body(body))
         case .approvePlace(let id, let place):
             return ("POST", "/place-requests/\(id)/approve", Self.body(place.map { ["place": E($0)] } ?? [:]))

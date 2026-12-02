@@ -126,7 +126,7 @@ final class ServerBackend: FamilyBackend {
     }
 
     /// Downloads the whole family for a phone that just signed in.
-    static func firstSync(api: APIClient = .shared) async throws -> Cache {
+    static func firstSync(api: APIClient) async throws -> Cache {
         let reply: SyncResponse = try await api.send("GET", "/sync?since=0")
         var family = Family(name: "", members: [], places: [], times: [], templates: [])
         var tasks: [FamilyTask] = []
@@ -180,8 +180,16 @@ final class ServerBackend: FamilyBackend {
         Task { await run() }
     }
 
+    /// Syncs and returns when done (or after 20 s), for background pushes that must finish quickly.
+    func syncAndWait() async {
+        syncNow()
+        for _ in 0..<100 where running {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+    }
+
     /// While the app is open: check for other people's changes every 20 seconds.
-    /// (Push notifications will make this instant once Firebase is set up.)
+    /// Push "sync" nudges make it instant; this covers a missed push.
     func startPolling() {
         poller?.cancel()
         poller = Task { [weak self] in

@@ -118,7 +118,9 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let content = response.notification.request.content
         let action = response.actionIdentifier
-        guard let raw = content.userInfo["taskID"] as? String, let id = UUID(uuidString: raw) else {
+        // Local reminders say "taskID"; pushes from the server say "taskId".
+        guard let raw = (content.userInfo["taskID"] ?? content.userInfo["taskId"]) as? String,
+              let id = UUID(uuidString: raw) else {
             completionHandler()
             return
         }
@@ -188,6 +190,10 @@ final class NotificationManager: NSObject, ObservableObject, UNUserNotificationC
                                             willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let content = notification.request.content
+        // A push from the server (it has a "type"): show the change in the app now.
+        if content.userInfo["type"] != nil {
+            Task { @MainActor in await self.session?.syncFromPush() }
+        }
         if content.userInfo["ring"] as? Bool == true,
            let raw = content.userInfo["taskID"] as? String, let id = UUID(uuidString: raw) {
             Task { @MainActor in

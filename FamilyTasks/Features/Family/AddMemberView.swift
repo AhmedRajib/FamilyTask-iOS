@@ -123,9 +123,9 @@ struct InviteView: View {
     private func content(member: Member, invite: Invite) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                (Text("On \(member.name)'s phone, open Kinflo → ")
-                 + Text("Join a family").bold()
-                 + Text(", then scan this code."))
+                (Text("On \(member.name)'s phone, open Kinflo, tap ")
+                 + Text("Scan or enter it").bold()
+                 + Text(" and scan this code."))
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.ink2)
                     .multilineTextAlignment(.center)

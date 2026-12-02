@@ -9,12 +9,13 @@ struct WelcomeView: View {
     @State private var errorMessage: String?
     @State private var showGoogleInfo = false
     @State private var signingIn = false
+    @State private var google = GoogleSignIn()
     #if DEBUG
     @State private var showTestSignIn = false
     @State private var testName = "Rajib Ahmed"
     #endif
 
-    enum AuthRoute: Hashable { case join, link }
+    enum AuthRoute: Hashable { case code }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -44,6 +45,29 @@ struct WelcomeView: View {
                         .padding(.top, 16)
                 }
 
+                if let note = session.pendingInviteNote {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "person.badge.key.fill")
+                            .foregroundStyle(Theme.brand)
+                        Text(note)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            session.pendingInviteCode = nil
+                        } label: {
+                            Image(systemName: "xmark").font(.system(size: 12, weight: .bold))
+                        }
+                        .tint(Theme.ink3)
+                        .accessibilityLabel("Cancel joining")
+                    }
+                    .padding(12)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.brand, lineWidth: 1.5))
+                    .padding(.top, 16)
+                    .transition(.opacity)
+                }
+
                 Spacer(minLength: 20)
                 buttons
                     .opacity(appeared ? 1 : 0)
@@ -55,8 +79,7 @@ struct WelcomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AuthRoute.self) { route in
                 switch route {
-                case .join: JoinFamilyView()
-                case .link: JoinFamilyView(isLink: true)
+                case .code: JoinFamilyView()
                 }
             }
             .onAppear {
@@ -107,7 +130,7 @@ struct WelcomeView: View {
             .frame(height: 52)
             .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
 
-            Button { showGoogleInfo = true } label: {
+            Button(action: continueWithGoogle) {
                 HStack(spacing: 8) {
                     Text("G").font(.system(size: 17, weight: .heavy)).foregroundStyle(Color(hex: 0x4285F4))
                     Text("Continue with Google")
@@ -115,22 +138,20 @@ struct WelcomeView: View {
             }
             .buttonStyle(OutlineButtonStyle())
 
-            Button { path.append(.join) } label: {
-                (Text("Got an invite code from your family? ").foregroundColor(Theme.ink2)
-                 + Text("Join here").foregroundColor(Theme.brand).bold())
+            // One way in for both codes: a family invite or "use on another phone".
+            // The server tells them apart, and the next screen shows which one it is.
+            Button { path.append(.code) } label: {
+                (Text("Got a Kinflo code or QR? ").foregroundColor(Theme.ink2)
+                 + Text("Scan or enter it").foregroundColor(Theme.brand).bold())
                     .font(.system(size: 14))
             }
             .padding(.top, 8)
 
-            Button { path.append(.link) } label: {
-                (Text("Already use Kinflo on another phone? ").foregroundColor(Theme.ink2)
-                 + Text("Scan to sign in").foregroundColor(Theme.brand).bold())
-                    .font(.system(size: 14))
-            }
-
-            Text("By continuing you agree to the Terms and Privacy Policy.")
+            // Markdown links open in Safari.
+            Text(.init("By continuing you agree to the [Terms](\(PremiumLinks.terms.absoluteString)) and [Privacy Policy](\(PremiumLinks.privacy?.absoluteString ?? ""))."))
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.ink3)
+                .tint(Theme.ink2)
                 .padding(.top, 2)
 
             #if DEBUG
@@ -158,10 +179,25 @@ struct WelcomeView: View {
             let name = credential.fullName.map {
                 PersonNameComponentsFormatter.localizedString(from: $0, style: .default)
             } ?? ""
-            run { try await session.signInWithApple(idToken: idToken, name: name) }
+            let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
+            run { try await session.signInWithApple(idToken: idToken, name: name, authorizationCode: code) }
         case .failure(let error):
             if (error as? ASAuthorizationError)?.code == .canceled { return }
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func continueWithGoogle() {
+        guard GoogleSignIn.isConfigured else { showGoogleInfo = true; return }
+        Task {
+            do {
+                let result = try await google.signIn()
+                run { try await session.signInWithGoogle(idToken: result.idToken, name: result.name) }
+            } catch GoogleSignIn.Failure.cancelled {
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

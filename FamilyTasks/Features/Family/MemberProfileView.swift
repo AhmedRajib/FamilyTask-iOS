@@ -15,9 +15,11 @@ struct MemberProfileView: View {
     @State private var showEdit = false
     @State private var showLoginInfo = false
     @State private var inviteError: String?
+    @State private var deleteError: String?
+    @State private var isDeleting = false
 
     private enum Confirm: Identifiable {
-        case newPhone, signOutDevices, remove, signOutSelf
+        case newPhone, signOutDevices, remove, signOutSelf, deleteAccount
         var id: Self { self }
     }
 
@@ -110,6 +112,13 @@ struct MemberProfileView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(inviteError ?? "")
+        }
+        .alert("Couldn't delete your account", isPresented: Binding(
+            get: { deleteError != nil }, set: { if !$0 { deleteError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
         }
         .alert("Personal login", isPresented: $showLoginInfo) {
             Button("OK", role: .cancel) {}
@@ -275,6 +284,11 @@ struct MemberProfileView: View {
         if isMe && member.role != .child {
             rows.append(ActionRow(title: "Sign out", action: .signOutSelf, destructive: true))
         }
+        // Only people with an Apple/Google login have an account to delete.
+        if isMe && session.account != nil {
+            rows.append(ActionRow(title: isDeleting ? "Deleting…" : "Delete my account", action: .deleteAccount,
+                                  destructive: true, enabled: !isDeleting))
+        }
         return rows
     }
 
@@ -284,6 +298,7 @@ struct MemberProfileView: View {
         case .signOutDevices: "Sign out \(member.name) everywhere?"
         case .remove: "Remove \(member.name)?"
         case .signOutSelf: "Sign out?"
+        case .deleteAccount: "Delete your account?"
         case nil: ""
         }
     }
@@ -294,6 +309,10 @@ struct MemberProfileView: View {
         case .signOutDevices: "Every device signed in as \(member.name) stops working. You can invite them again later."
         case .remove: "Their profile is deleted. Tasks only they were doing are deleted too."
         case .signOutSelf: "You can sign back in any time with the same login."
+        case .deleteAccount:
+            store.family.members.count <= 1
+                ? "Your account and your family, with all its tasks, are deleted for good. This can't be undone."
+                : "Your account and your profile in \(store.family.name) are deleted for good. Tasks only you were doing are deleted too. This can't be undone."
         }
     }
 
@@ -315,6 +334,20 @@ struct MemberProfileView: View {
             }
         case .signOutSelf:
             Button("Sign out", role: .destructive) { session.signOut() }
+        case .deleteAccount:
+            Button("Delete my account", role: .destructive) { deleteAccount() }
+        }
+    }
+
+    private func deleteAccount() {
+        isDeleting = true
+        Task {
+            do {
+                try await session.deleteAccount()
+            } catch {
+                isDeleting = false
+                deleteError = error.localizedDescription
+            }
         }
     }
 

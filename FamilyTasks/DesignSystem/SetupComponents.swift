@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreImage.CIFilterBuiltins
+import AVFoundation
 import VisionKit
 import Vision
 
@@ -141,14 +142,48 @@ enum InvitePayload {
     }
 }
 
-// MARK: - QR scanner (VisionKit)
+// MARK: - QR scanner
 
-struct CodeScannerView: UIViewControllerRepresentable {
+/// Camera QR scanner. Newer iPhones (A12 chip or later) get VisionKit's scanner, which highlights
+/// the code it finds. Older ones (e.g. iPhone X), where VisionKit reports "unsupported", get a
+/// plain AVFoundation camera instead.
+struct CodeScannerView: View {
     let onCode: (String) -> Void
 
-    static var isAvailable: Bool {
-        DataScannerViewController.isSupported && DataScannerViewController.isAvailable
+    var body: some View {
+        if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+            VisionCodeScanner(onCode: onCode)
+        } else {
+            CameraCodeScanner(onCode: onCode)
+        }
     }
+
+    enum Access { case allowed, notAsked, denied, noCamera }
+
+    static var access: Access {
+        guard AVCaptureDevice.default(for: .video) != nil else { return .noCamera }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: return .allowed
+        case .notDetermined: return .notAsked
+        default: return .denied
+        }
+    }
+
+    /// Asks for the camera the first time; returns whether it may be used.
+    static func requestAccess() async -> Bool {
+        switch access {
+        case .allowed: return true
+        case .notAsked: return await AVCaptureDevice.requestAccess(for: .video)
+        default: return false
+        }
+    }
+
+}
+
+// MARK: VisionKit (A12 and later)
+
+private struct VisionCodeScanner: UIViewControllerRepresentable {
+    let onCode: (String) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
@@ -161,6 +196,7 @@ struct CodeScannerView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        context.coordinator.onCode = onCode
         if !scanner.isScanning { try? scanner.startScanning() }
     }
 
@@ -171,16 +207,102 @@ struct CodeScannerView: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        let onCode: (String) -> Void
+        var onCode: (String) -> Void
+        private var found = false
         init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
 
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem],
                          allItems: [RecognizedItem]) {
+            guard !found else { return }
             for item in addedItems {
                 if case .barcode(let barcode) = item,
                    let payload = barcode.payloadStringValue,
                    let code = InvitePayload.decode(payload) {
+                    found = true
                     onCode(code)
+                    return
+                }
+            }
+        }
+    }
+}
+
+// MARK: AVFoundation (older iPhones)
+
+private struct CameraCodeScanner: UIViewControllerRepresentable {
+    let onCode: (String) -> Void
+
+    func makeUIViewController(context: Context) -> ScannerController {
+        let controller = ScannerController()
+        controller.onCode = onCode
+        return controller
+    }
+
+    func updateUIViewController(_ controller: ScannerController, context: Context) {
+        controller.onCode = onCode
+    }
+
+    static func dismantleUIViewController(_ controller: ScannerController, coordinator: ()) {
+        controller.stop()
+    }
+
+    final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+        var onCode: ((String) -> Void)?
+        private let session = AVCaptureSession()
+        private let queue = DispatchQueue(label: "kinflo.qr-scanner")
+        private var preview: AVCaptureVideoPreviewLayer?
+        private var found = false
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .black
+            guard let camera = AVCaptureDevice.default(for: .video),
+                  let input = try? AVCaptureDeviceInput(device: camera),
+                  session.canAddInput(input) else { return }
+            session.addInput(input)
+            let output = AVCaptureMetadataOutput()
+            guard session.canAddOutput(output) else { return }
+            session.addOutput(output)
+            output.setMetadataObjectsDelegate(self, queue: .main)
+            output.metadataObjectTypes = [.qr]
+
+            let layer = AVCaptureVideoPreviewLayer(session: session)
+            layer.videoGravity = .resizeAspectFill
+            view.layer.addSublayer(layer)
+            preview = layer
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            preview?.frame = view.bounds
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            let session = session
+            queue.async { if !session.isRunning { session.startRunning() } }
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            stop()
+        }
+
+        func stop() {
+            let session = session
+            queue.async { if session.isRunning { session.stopRunning() } }
+        }
+
+        func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
+                            from connection: AVCaptureConnection) {
+            guard !found else { return }
+            for object in objects {
+                if let qr = object as? AVMetadataMachineReadableCodeObject,
+                   let payload = qr.stringValue,
+                   let code = InvitePayload.decode(payload) {
+                    found = true
+                    stop()
+                    onCode?(code)
                     return
                 }
             }

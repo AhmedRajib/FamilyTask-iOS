@@ -7,11 +7,24 @@
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Urgent family tasks ring like an alarm, even when your phone is locked, so you don't miss them.</string>
 	<!-- Debug builds talk to the Kinflo server on the Mac (http://localhost:4100) or the local network. -->
+	<!-- "Arriving" / "Leaving" task reminders. Location never leaves the phone. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Kinflo reminds you about a task when you arrive at or leave its place. Your location stays on this phone and is never shared, not even with your family.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Choose "Always" so Kinflo can remind you when you arrive at or leave a task's place, even when the app is closed. Your location stays on this phone and is never shared, not even with your family.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Only HTTPS and Apple's own encryption: skips the export-compliance question on upload. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- Silent "sync" pushes wake the app to fetch the family's changes. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

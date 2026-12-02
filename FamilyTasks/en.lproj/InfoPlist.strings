@@ -1,0 +1,4 @@
+/* The bundle name is FamilyTasks (target name); system prompts such as
+   "… Wants to Use google.com to Sign In" use this name, so show Kinflo there. */
+"CFBundleName" = "Kinflo";
+"CFBundleDisplayName" = "Kinflo";

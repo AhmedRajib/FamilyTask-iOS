@@ -1,4 +1,5 @@
 import Combine
+import CoreLocation
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -28,6 +29,10 @@ final class ReminderPermissions: ObservableObject {
     @Published private(set) var notifications: Status = .notAsked
     @Published private(set) var timeSensitive: Status = .notAsked
     @Published private(set) var alarms: Status = .unavailable
+    /// "Always" location, for Arriving/Leaving reminders while the app is closed.
+    @Published private(set) var location: Status = .notAsked
+
+    private static let askedAlwaysKey = "permissions.askedAlwaysLocation"
 
     private static let bannerKey = "permissions.bannerDismissed"
 
@@ -37,13 +42,38 @@ final class ReminderPermissions: ObservableObject {
     }
 
     /// Something reminders need is missing. Alarms only matter for Premium families.
-    func needsAttention(isPremium: Bool) -> Bool {
+    /// Location only matters when the person has a task with a place.
+    func needsAttention(isPremium: Bool, hasPlaceTasks: Bool = false) -> Bool {
         notifications != .allowed
             || timeSensitive == .off
             || (isPremium && (alarms == .notAsked || alarms == .off))
+            || (hasPlaceTasks && location != .allowed)
+    }
+
+    func refreshLocation() {
+        switch LocationReminders.shared.authorization {
+        case .authorizedAlways: location = .allowed
+        case .notDetermined: location = .notAsked
+        // "While Using" can be upgraded once from the app; after that only Settings can.
+        case .authorizedWhenInUse:
+            location = UserDefaults.standard.bool(forKey: Self.askedAlwaysKey) ? .off : .notAsked
+        default: location = .off
+        }
+    }
+
+    func requestLocation() async {
+        if location == .off { openSettings(); return }
+        UserDefaults.standard.set(LocationReminders.shared.authorization == .authorizedWhenInUse,
+                                  forKey: Self.askedAlwaysKey)
+        await LocationReminders.shared.requestAlways()
+        if LocationReminders.shared.authorization == .authorizedWhenInUse {
+            UserDefaults.standard.set(true, forKey: Self.askedAlwaysKey)
+        }
+        refreshLocation()
     }
 
     func refresh() async {
+        refreshLocation()
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         switch settings.authorizationStatus {
         case .authorized, .provisional, .ephemeral: notifications = .allowed
@@ -113,6 +143,12 @@ struct ReminderPermissionsView: View {
                         status: permissions.notifications) {
                         Task { await permissions.requestNotifications() }
                     }
+                    RowDivider()
+                    row(icon: "location.fill", tint: Theme.done, title: "Location",
+                        detail: "Choose \"Always\" for 📍 Arriving and Leaving reminders. Your location stays on this phone.",
+                        status: permissions.location) {
+                        Task { await permissions.requestLocation() }
+                    }
                     if permissions.timeSensitive == .off {
                         RowDivider()
                         row(icon: "exclamationmark.circle.fill", tint: Theme.high, title: "Time Sensitive",
@@ -136,7 +172,8 @@ struct ReminderPermissionsView: View {
                     .padding(.horizontal, 4)
                     .padding(.top, 10)
 
-                if permissions.notifications == .allowed && !permissions.needsAttention(isPremium: store.isPremium) {
+                if permissions.notifications == .allowed
+                    && !permissions.needsAttention(isPremium: store.isPremium, hasPlaceTasks: store.hasMyPlaceTasks) {
                     Label("You're all set. Reminders will arrive on time.", systemImage: "checkmark.circle.fill")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.done)
@@ -150,6 +187,7 @@ struct ReminderPermissionsView: View {
             .padding(20)
             .animation(.quick, value: permissions.notifications)
             .animation(.quick, value: permissions.alarms)
+            .animation(.quick, value: permissions.location)
         }
         .background(Theme.background)
         .navigationTitle("Reminders & alarms")
@@ -216,7 +254,8 @@ struct ReminderPermissionsView: View {
     }
 
     private var footnote: String {
-        if permissions.notifications == .off || permissions.alarms == .off || permissions.timeSensitive == .off {
+        if permissions.notifications == .off || permissions.alarms == .off || permissions.timeSensitive == .off
+            || permissions.location == .off {
             return "Something was turned off before, so iPhone only lets you change it in Settings → Kinflo."
         }
         return "You can change these any time in Settings → Kinflo."
@@ -280,9 +319,15 @@ struct ReminderPermissionsBanner: View {
     @ObservedObject private var permissions = ReminderPermissions.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    private var bannerTitle: String {
+        if permissions.notifications != .allowed { return "Reminders are off" }
+        if store.hasMyPlaceTasks && permissions.location != .allowed { return "Place reminders are off" }
+        return "Urgent tasks can't ring yet"
+    }
+
     var body: some View {
         Group {
-            if !permissions.bannerDismissed && permissions.needsAttention(isPremium: store.isPremium) {
+            if !permissions.bannerDismissed && permissions.needsAttention(isPremium: store.isPremium, hasPlaceTasks: store.hasMyPlaceTasks) {
                 HStack(spacing: 12) {
                     Image(systemName: "bell.slash.fill")
                         .font(.system(size: 15, weight: .semibold))
@@ -290,7 +335,7 @@ struct ReminderPermissionsBanner: View {
                         .frame(width: 34, height: 34)
                         .background(Theme.urgentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(permissions.notifications == .allowed ? "Urgent tasks can't ring yet" : "Reminders are off")
+                        Text(bannerTitle)
                             .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                         Text("Turn them on so you don't miss a task.")
                             .font(.system(size: 12.5)).foregroundStyle(Theme.ink2)
@@ -315,7 +360,7 @@ struct ReminderPermissionsBanner: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(.quick, value: permissions.needsAttention(isPremium: store.isPremium))
+        .animation(.quick, value: permissions.needsAttention(isPremium: store.isPremium, hasPlaceTasks: store.hasMyPlaceTasks))
         .animation(.quick, value: permissions.bannerDismissed)
         .task { await permissions.refresh() }
         .onChange(of: scenePhase) { phase in

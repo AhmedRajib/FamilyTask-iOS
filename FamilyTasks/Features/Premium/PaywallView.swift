@@ -4,8 +4,8 @@ import SwiftUI
 enum PremiumLinks {
     /// Apple's standard licence agreement. Swap for your own terms if you publish them.
     static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    /// TODO: set the FamilyTasks privacy policy URL before submitting. The link is hidden while nil.
-    static let privacy: URL? = nil
+    /// Served by the Kinflo server (backend/src/routes/legal.routes.ts).
+    static let privacy: URL? = URL(string: "https://kinflo.duckdns.org/privacy")
 }
 
 extension PremiumPlan {

@@ -1,5 +1,6 @@
 import UIKit
 import Combine
+import OSLog
 
 /// Who is using this device and which family they're in. Drives the top-level screen:
 /// Welcome (A1) → Create or join (A3) → the app.
@@ -17,7 +18,11 @@ final class AppSession: ObservableObject {
     /// Opening the family after sign-in (first download).
     @Published private(set) var isLoading = false
     /// Code entered before signing in (an adult's invite). Used straight after sign-in.
-    var pendingInviteCode: String?
+    var pendingInviteCode: String? {
+        didSet { if pendingInviteCode == nil { pendingInviteNote = nil } }
+    }
+    /// "Sign in to join Ahmed family as Rajib", shown on Welcome while that code waits.
+    @Published var pendingInviteNote: String?
     /// Set after creating a family, so the app opens "Add member" (A5) next.
     var shouldPromptAddMember = false
 
@@ -82,8 +87,15 @@ final class AppSession: ObservableObject {
 
     /// Sign in with Apple: the server checks Apple's token and opens their family, if they have one.
     @MainActor
-    func signInWithApple(idToken: String, name: String?) async throws {
-        try await signIn(provider: "apple", idToken: idToken, name: name)
+    /// `authorizationCode` lets the server revoke the Apple login if the account is deleted.
+    func signInWithApple(idToken: String, name: String?, authorizationCode: String? = nil) async throws {
+        try await signIn(provider: "apple", idToken: idToken, name: name, authorizationCode: authorizationCode)
+    }
+
+    /// Continue with Google: the server checks Google's ID token, like Apple's.
+    @MainActor
+    func signInWithGoogle(idToken: String, name: String?) async throws {
+        try await signIn(provider: "google", idToken: idToken, name: name)
     }
 
     #if DEBUG
@@ -96,11 +108,13 @@ final class AppSession: ObservableObject {
     #endif
 
     @MainActor
-    private func signIn(provider: String, idToken: String, name: String?) async throws {
+    private func signIn(provider: String, idToken: String, name: String?, authorizationCode: String? = nil) async throws {
         var body: [String: AnyEncodable] = ["idToken": AnyEncodable(idToken), "device": AnyEncodable(device)]
         if let name, !name.isEmpty { body["name"] = AnyEncodable(name) }
+        if let authorizationCode { body["authorizationCode"] = AnyEncodable(authorizationCode) }
         let result: SessionResult = try await api.send("POST", "/auth/\(provider)", body: AnyEncodable(body), auth: false)
         api.store(result)
+        uploadPushToken()
         account = result.appAccount
         saved.account = account
         saved.isDemo = nil
@@ -113,9 +127,10 @@ final class AppSession: ObservableObject {
         }
     }
 
-    func signOut(notice: String? = nil) {
+    /// `tellServer: false` when the server session is already gone (account deleted).
+    func signOut(notice: String? = nil, tellServer: Bool = true) {
         TaskReminders.clearAll()
-        if saved.isDemo != true {
+        if tellServer && saved.isDemo != true {
             // Tell the server (best effort), then forget the login on this phone.
             let api = self.api
             let refresh = Keychain.read("kinflo.refreshToken")
@@ -136,6 +151,17 @@ final class AppSession: ObservableObject {
         saved.isDemo = nil
         self.notice = notice
         persist()
+    }
+
+    /// Deletes the Apple/Google account and this person's place in the family (App Store rule).
+    /// The server refuses for the family's only parent while others remain (LAST_PARENT).
+    @MainActor
+    func deleteAccount() async throws {
+        if saved.isDemo != true {
+            try await api.call("DELETE", "/me")
+            api.clearIfStill(Keychain.read("kinflo.refreshToken"))
+        }
+        signOut(notice: "Your account was deleted.", tellServer: false)
     }
 
     // MARK: - Family
@@ -205,6 +231,29 @@ final class AppSession: ObservableObject {
 
     func wentToBackground() {
         backend?.stopPolling()
+    }
+
+    /// Tells the server where to push for this phone's session (each new sign-in is a new session).
+    func uploadPushToken() {
+        guard api.hasSession, saved.isDemo != true, let token = PushNotifications.shared.token else {
+            apiLog.debug("Push token not sent yet (session: \(self.api.hasSession), token: \(PushNotifications.shared.token != nil))")
+            return
+        }
+        let api = self.api
+        Task {
+            do {
+                try await api.call("PUT", "/me/push-token", body: AnyEncodable(["token": token]))
+                apiLog.info("Push token sent")
+            } catch {
+                apiLog.error("Couldn't send the push token: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// A silent push said the family changed: fetch it (the app may be in the background).
+    @MainActor
+    func syncFromPush() async {
+        await backend?.syncAndWait()
     }
 
     // MARK: - Demo family (debug)
@@ -294,8 +343,16 @@ final class AppSession: ObservableObject {
     private func openFromServer(memberID: UUID) async throws {
         isLoading = true
         defer { isLoading = false }
-        let cache = try await ServerBackend.firstSync(api: api)
-        open(memberID: memberID, cache: cache)
+        do {
+            let cache = try await ServerBackend.firstSync(api: api)
+            open(memberID: memberID, cache: cache)
+        } catch {
+            // The screen that started this (Join, Sign in) is gone by now, so its own alert
+            // would never show: say it on the screen they land on instead.
+            apiLog.error("Couldn't open the family: \(String(describing: error), privacy: .public)")
+            notice = "Couldn't open your family: \(error.localizedDescription)"
+            throw error
+        }
     }
 
     private func open(memberID: UUID, cache: ServerBackend.Cache) {
@@ -308,6 +365,7 @@ final class AppSession: ObservableObject {
         self.store = store
         backend.changed(store, op: nil)
         backend.startPolling()
+        uploadPushToken()
         #if DEBUG
         ServerSelfTest.runIfAsked(store)
         #endif

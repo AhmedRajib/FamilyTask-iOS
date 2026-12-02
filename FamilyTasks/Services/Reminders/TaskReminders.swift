@@ -44,6 +44,7 @@ enum TaskReminders {
 
     /// Reschedules everything for `memberID`. Debounced: a burst of edits schedules once.
     static func sync(family: Family, tasks: [FamilyTask], memberID: UUID) {
+        LocationReminders.shared.sync(family: family, tasks: tasks, memberID: memberID)
         pendingSync?.cancel()
         pendingSync = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -54,6 +55,7 @@ enum TaskReminders {
 
     /// Signed out: nothing should ring on this phone any more.
     static func clearAll() {
+        LocationReminders.shared.clearAll()
         pendingSync?.cancel()
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in

@@ -555,6 +555,11 @@ final class FamilyStore: ObservableObject {
 
     var isPremium: Bool { family.premium?.isActive ?? false }
 
+    /// I have an open task with an Arriving/Leaving place (so location permission matters).
+    var hasMyPlaceTasks: Bool {
+        tasks.contains { $0.status == .open && $0.location != nil && $0.assigneeIDs.contains(currentMemberID) }
+    }
+
     /// Open tasks with a location reminder — free families get `PremiumFeature.freeLocationReminders`.
     var activeLocationReminderCount: Int {
         tasks.filter { $0.location != nil && ($0.status == .open || $0.status == .requested) }.count

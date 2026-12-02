@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// A7 · Join with an invite code (scanned or typed). The code decides the family, the profile and
-/// the role. Children join without a login; adults sign in first so they can get back in later.
+/// A7 · Use a code (scanned or typed): a family invite, or "use on another phone" from my own
+/// other phone. The server decides which; the preview says "You'll join as…" or "This phone will be…".
+/// The code decides the family, the profile and the role. Children join without a login; adults
+/// sign in first so they can get back in later (a link code brings its login with it).
 struct JoinFamilyView: View {
-    /// Opened from "Already use Kinflo on another phone?": scan the code from that phone.
-    var isLink = false
     @EnvironmentObject private var session: AppSession
     @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var scanned = false
+    @State private var cameraAccess = CodeScannerView.access
     @State private var joinError: String?
     @State private var lookup: Lookup?
     @State private var joining = false
@@ -58,7 +59,7 @@ struct JoinFamilyView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
-        .navigationTitle(isLink ? "Sign in with your other phone" : "Join a family")
+        .navigationTitle("Scan or enter a code")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) { joinButton }
         .alert("Couldn't join", isPresented: Binding(get: { joinError != nil }, set: { if !$0 { joinError = nil } })) {
@@ -85,8 +86,9 @@ struct JoinFamilyView: View {
 
     @ViewBuilder
     private var scannerBox: some View {
+        let live = cameraAccess == .allowed && !scanned
         ZStack(alignment: .bottom) {
-            if CodeScannerView.isAvailable && !scanned {
+            if live {
                 CodeScannerView { found in
                     code = found
                     scanned = true
@@ -98,17 +100,26 @@ struct JoinFamilyView: View {
                     Image(systemName: scanned ? "checkmark.circle.fill" : "qrcode.viewfinder")
                         .font(.system(size: 44, weight: .light))
                         .foregroundStyle(scanned ? Theme.done : .white.opacity(0.85))
-                    Text(scanned ? "Code scanned" : "Camera isn't available here. Type the code below.")
+                    Text(scannerMessage)
                         .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.75))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 20)
+                    if !scanned && cameraAccess == .denied {
+                        Button("Allow camera in Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                        .font(.system(size: 14, weight: .semibold))
+                        .tint(.white)
+                        .buttonStyle(.bordered)
+                    }
                 }
                 .frame(maxHeight: .infinity)
             }
-            if !scanned && CodeScannerView.isAvailable {
-                Text(isLink ? "📷 On your other phone: Family → Use on another phone"
-                            : "📷 Point at the QR code on their phone")
+            if live {
+                Text("📷 Point at the Kinflo QR code")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
@@ -121,6 +132,25 @@ struct JoinFamilyView: View {
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .padding(.top, 8)
         .animation(Theme.spring, value: scanned)
+        .animation(Theme.spring, value: cameraAccess)
+        .task {
+            // Ask for the camera the first time this screen opens.
+            if cameraAccess == .notAsked { _ = await CodeScannerView.requestAccess() }
+            cameraAccess = CodeScannerView.access
+        }
+        // Back from Settings with the camera switched on.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            cameraAccess = CodeScannerView.access
+        }
+    }
+
+    private var scannerMessage: String {
+        if scanned { return "Code scanned" }
+        switch cameraAccess {
+        case .notAsked, .allowed: return "Starting the camera…"
+        case .denied: return "Kinflo can't use the camera. Allow it in Settings, or type the code below."
+        case .noCamera: return "Camera isn't available here. Type the code below."
+        }
     }
 
     // MARK: - Preview of who you'll be
@@ -185,7 +215,7 @@ struct JoinFamilyView: View {
     }
 
     private var buttonTitle: String {
-        guard case .found(let info) = lookup else { return isLink ? "Sign in" : "Join family" }
+        guard case .found(let info) = lookup else { return "Continue" }
         if joining { return info.isLink == true ? "Signing in…" : "Joining…" }
         if info.isLink == true { return "Continue as \(info.memberName)" }
         return needsSignIn ? "Sign in to join" : "Join \(info.familyName)"
@@ -195,6 +225,9 @@ struct JoinFamilyView: View {
         if needsSignIn {
             // Back to the sign-in buttons; the code is used as soon as they've signed in.
             session.pendingInviteCode = code
+            if case .found(let info) = lookup {
+                session.pendingInviteNote = "Almost there: sign in with Apple to join \(info.familyName) as \(info.memberName)."
+            }
             dismiss()
             return
         }
