@@ -64,14 +64,16 @@ struct ActiveSubscription: Equatable {
     let expiresAt: Date
     let isTrial: Bool
     let willRenew: Bool
+    /// Sent to the Kinflo server, which checks it with Apple. Nil in previews.
+    var transactionID: String? = nil
 }
 
 /// StoreKit 2 purchases for Family Premium. Approach adapted from SafeguardNote's
 /// StoreKitManager (copied, not shared). Prices always come from the App Store, so every
 /// country sees its own local price.
 ///
-/// TODO with the backend: send each verified transaction to the FamilyTasks server, which
-/// marks the whole family as Premium on every phone (including Android).
+/// Each verified transaction goes to the Kinflo server (`FamilyStore.activatePremium`), which
+/// checks it with Apple and marks the whole family as Premium on every phone (including Android).
 final class PremiumStore: ObservableObject {
     static let shared = PremiumStore()
 
@@ -174,7 +176,8 @@ final class PremiumStore: ObservableObject {
         case failed
     }
 
-    func purchase(_ plan: PremiumPlan) async -> Outcome {
+    /// `familyID` is attached to the purchase, so Apple's renewal and refund notices reach the right family.
+    func purchase(_ plan: PremiumPlan, familyID: UUID? = nil) async -> Outcome {
         guard let product = product(for: plan) else {
             errorMessage = storeUnavailableMessage
             return .failed
@@ -183,7 +186,8 @@ final class PremiumStore: ObservableObject {
         errorMessage = nil
         defer { isPurchasing = false }
         do {
-            switch try await product.purchase() {
+            let options: Set<Product.PurchaseOption> = familyID.map { [.appAccountToken($0)] } ?? []
+            switch try await product.purchase(options: options) {
             case .success(let result):
                 guard case .verified(let transaction) = result else {
                     errorMessage = "The App Store couldn't confirm this purchase. You haven't been charged twice. Try Restore."
@@ -244,7 +248,8 @@ final class PremiumStore: ObservableObject {
                 productID: transaction.productID,
                 expiresAt: expires,
                 isTrial: transaction.offerType == .introductory,
-                willRenew: willRenew
+                willRenew: willRenew,
+                transactionID: String(transaction.id)
             )
             if best == nil || expires > best!.expiresAt { best = found }
         }

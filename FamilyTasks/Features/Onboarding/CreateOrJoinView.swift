@@ -27,6 +27,13 @@ struct CreateOrJoinView: View {
                 option(.join, icon: "🔑", title: "Join a family",
                        detail: "Someone invited me and gave me a code.")
 
+                if let notice = session.notice {
+                    Text(notice)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.urgent)
+                        .padding(.top, 8)
+                }
+
                 Spacer()
                 Button("Continue") { path.append(choice) }
                     .buttonStyle(PrimaryButtonStyle())
@@ -84,6 +91,8 @@ struct CreateFamilyView: View {
     @State private var colorHex: UInt32 = Member.palette[0]
     @State private var familyName = ""
     @State private var didLoad = false
+    @State private var working = false
+    @State private var errorMessage: String?
 
     private var canCreate: Bool {
         !myName.trimmingCharacters(in: .whitespaces).isEmpty && !familyName.trimmingCharacters(in: .whitespaces).isEmpty
@@ -123,20 +132,37 @@ struct CreateFamilyView: View {
         .navigationTitle("New family")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button("Create family") {
-                session.createFamily(
-                    name: familyName.trimmingCharacters(in: .whitespaces),
-                    myName: myName.trimmingCharacters(in: .whitespaces),
-                    colorHex: colorHex
-                )
-            }
+            Button(working ? "Creating…" : "Create family", action: create)
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(!canCreate)
+            .disabled(!canCreate || working)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
             .background(Theme.background)
         }
         .onAppear(perform: prefill)
+        .alert("Couldn't create the family", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private func create() {
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await session.createFamily(
+                    name: familyName.trimmingCharacters(in: .whitespaces),
+                    myName: myName.trimmingCharacters(in: .whitespaces),
+                    colorHex: colorHex
+                )
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     /// "Rajib Ahmed" → name "Rajib", family "The Ahmed Home".

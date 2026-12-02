@@ -65,7 +65,8 @@ enum SampleData {
                     TaskComment(authorID: nadia.id, text: "I'm stuck in a meeting, can you go?",
                                 createdAt: .now.addingTimeInterval(-50 * 60)),
                     TaskComment(authorID: rajib.id, text: "On it 👍 leaving at 3.",
-                                createdAt: .now.addingTimeInterval(-40 * 60)),
+                                createdAt: .now.addingTimeInterval(-40 * 60),
+                                reactions: [nadia.id: "❤️", ali.id: "❤️"]),
                 ]
             ),
             FamilyTask(

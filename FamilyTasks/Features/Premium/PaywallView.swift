@@ -251,7 +251,7 @@ struct PaywallView: View {
     private func buy() {
         let chosen = plan
         Task {
-            if case .purchased(let subscription) = await premium.purchase(chosen) {
+            if case .purchased(let subscription) = await premium.purchase(chosen, familyID: store.family.id) {
                 complete(with: subscription)
             }
         }
@@ -268,7 +268,8 @@ struct PaywallView: View {
     private func complete(with subscription: ActiveSubscription) {
         store.activatePremium(productID: subscription.productID,
                               expiresAt: subscription.expiresAt,
-                              isTrial: subscription.isTrial)
+                              isTrial: subscription.isTrial,
+                              transactionID: subscription.transactionID)
         withAnimation(Theme.spring) { purchased = subscription }
     }
 

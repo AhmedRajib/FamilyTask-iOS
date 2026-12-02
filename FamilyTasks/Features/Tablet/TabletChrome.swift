@@ -27,7 +27,7 @@ struct TabletSidebar: View {
             .padding(.horizontal, 8)
             .padding(.top, 6)
 
-            Text("FamilyTasks")
+            Text("Kinflo")
                 .font(.system(size: 27, weight: .bold))
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 8)

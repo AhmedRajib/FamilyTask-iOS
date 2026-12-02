@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Static launch screen: the app's warm background; SplashView then animates the icon in. -->
+	<!-- Premium urgent tasks ring as system alarms (AlarmKit, iOS 26+). -->
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Urgent family tasks ring like an alarm, even when your phone is locked, so you don't miss them.</string>
+	<!-- Debug builds talk to the Kinflo server on the Mac (http://localhost:4100) or the local network. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+</dict>
+</plist>

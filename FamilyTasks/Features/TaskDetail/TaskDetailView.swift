@@ -13,6 +13,8 @@ struct TaskDetailView: View {
     @State private var confirmDelete = false
     @State private var showDecline = false
     @State private var declineReason = ""
+    /// The comment whose reaction bar is open; any tap on the screen closes it.
+    @State private var reactingTo: UUID?
 
     var body: some View {
         if let task = store.task(taskID) {
@@ -70,6 +72,13 @@ struct TaskDetailView: View {
             Text("\(creator?.name ?? "They") will see your reason.")
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar(task) }
+        // Tap anywhere (outside or inside) closes an open reaction bar, like Messenger. Only
+        // active while the bar is open, so it never gets in the way of anything else.
+        .simultaneousGesture(
+            TapGesture().onEnded { withAnimation(Theme.spring) { reactingTo = nil } },
+            including: reactingTo == nil ? .subviews : .all
+        )
+        .onChange(of: taskID) { _ in reactingTo = nil }
     }
 
     private func moreMenu(_ task: FamilyTask) -> some View {
@@ -146,7 +155,7 @@ struct TaskDetailView: View {
                         .foregroundStyle(task.notes.isEmpty ? Theme.ink3 : Theme.ink2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .card()
-                    CommentsSection(task: task).padding(.top, 14)
+                    CommentsSection(task: task, pickingFor: $reactingTo).padding(.top, 14)
                 }
                 // Facts get the room; notes keep a readable column.
                 .frame(minWidth: 190, idealWidth: 250, maxWidth: 300)
@@ -187,7 +196,7 @@ struct TaskDetailView: View {
                     checklist(task).padding(.top, 20)
                 }
 
-                CommentsSection(task: task).padding(.top, 22)
+                CommentsSection(task: task, pickingFor: $reactingTo).padding(.top, 22)
             }
             .padding(20)
             .animation(Theme.spring, value: task.status)

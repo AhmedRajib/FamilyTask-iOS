@@ -8,8 +8,13 @@ struct WelcomeView: View {
     @State private var appeared = false
     @State private var errorMessage: String?
     @State private var showGoogleInfo = false
+    @State private var signingIn = false
+    #if DEBUG
+    @State private var showTestSignIn = false
+    @State private var testName = "Rajib Ahmed"
+    #endif
 
-    enum AuthRoute: Hashable { case email, join }
+    enum AuthRoute: Hashable { case join, link }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -50,8 +55,8 @@ struct WelcomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AuthRoute.self) { route in
                 switch route {
-                case .email: EmailSignInView()
                 case .join: JoinFamilyView()
+                case .link: JoinFamilyView(isLink: true)
                 }
             }
             .onAppear {
@@ -67,7 +72,26 @@ struct WelcomeView: View {
             .alert("Google sign-in", isPresented: $showGoogleInfo) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Google sign-in is added together with the FamilyTasks server. Use Apple or email for now.")
+                Text("Google sign-in is being set up. Use Apple for now.")
+            }
+            #if DEBUG
+            .alert("Test sign-in", isPresented: $showTestSignIn) {
+                TextField("Name", text: $testName)
+                Button("Cancel", role: .cancel) {}
+                Button("Sign in") {
+                    run { try await session.signInForTesting(name: testName.trimmingCharacters(in: .whitespaces)) }
+                }
+            } message: {
+                Text("Local Kinflo server only. The same name signs in as the same person.")
+            }
+            #endif
+            .overlay {
+                if signingIn {
+                    ProgressView()
+                        .controlSize(.large)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.background.opacity(0.6))
+                }
             }
         }
     }
@@ -91,11 +115,6 @@ struct WelcomeView: View {
             }
             .buttonStyle(OutlineButtonStyle())
 
-            Button { path.append(.email) } label: {
-                Label("Continue with email", systemImage: "envelope")
-            }
-            .buttonStyle(SecondaryButtonStyle())
-
             Button { path.append(.join) } label: {
                 (Text("Got an invite code from your family? ").foregroundColor(Theme.ink2)
                  + Text("Join here").foregroundColor(Theme.brand).bold())
@@ -103,14 +122,21 @@ struct WelcomeView: View {
             }
             .padding(.top, 8)
 
+            Button { path.append(.link) } label: {
+                (Text("Already use Kinflo on another phone? ").foregroundColor(Theme.ink2)
+                 + Text("Scan to sign in").foregroundColor(Theme.brand).bold())
+                    .font(.system(size: 14))
+            }
+
             Text("By continuing you agree to the Terms and Privacy Policy.")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.ink3)
                 .padding(.top, 2)
 
             #if DEBUG
-            Button("Explore the demo family") {
-                session.signIn(LocalServer.demoAccount)
+            HStack(spacing: 18) {
+                Button("Explore the demo family") { session.openDemo() }
+                Button("Test sign-in") { showTestSignIn = true }
             }
             .font(.system(size: 13, weight: .semibold))
             .tint(Theme.ink2)
@@ -122,16 +148,29 @@ struct WelcomeView: View {
     private func handleApple(_ result: Result<ASAuthorization, Error>) {
         switch result {
         case .success(let authorization):
-            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else { return }
-            // Apple only shares the name the first time someone signs in.
+            guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken,
+                  let idToken = String(data: tokenData, encoding: .utf8) else {
+                errorMessage = "Apple didn't send a sign-in token. Please try again."
+                return
+            }
+            // Apple only shares the name the first time someone signs in; the server keeps it.
             let name = credential.fullName.map {
                 PersonNameComponentsFormatter.localizedString(from: $0, style: .default)
             } ?? ""
-            session.signIn(Account(id: "apple:" + credential.user, name: name,
-                                   email: credential.email, provider: .apple))
+            run { try await session.signInWithApple(idToken: idToken, name: name) }
         case .failure(let error):
             if (error as? ASAuthorizationError)?.code == .canceled { return }
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Signs in with the server, showing a spinner and any error.
+    private func run(_ work: @escaping () async throws -> Void) {
+        signingIn = true
+        Task {
+            defer { signingIn = false }
+            do { try await work() } catch { errorMessage = error.localizedDescription }
         }
     }
 }

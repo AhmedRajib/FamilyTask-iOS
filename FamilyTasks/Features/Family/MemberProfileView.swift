@@ -14,6 +14,7 @@ struct MemberProfileView: View {
     @State private var confirm: Confirm?
     @State private var showEdit = false
     @State private var showLoginInfo = false
+    @State private var inviteError: String?
 
     private enum Confirm: Identifiable {
         case newPhone, signOutDevices, remove, signOutSelf
@@ -69,7 +70,7 @@ struct MemberProfileView: View {
                     SectionLabel("Login").padding(.top, 22).padding(.bottom, 8)
                     Button { showLoginInfo = true } label: {
                         DetailRow(icon: "key.fill", tint: Theme.purple, title: "Add a personal login",
-                                  value: "Apple or email")
+                                  value: "Apple or Google")
                     }
                     .buttonStyle(.plain)
                     .card(padding: 0)
@@ -103,10 +104,29 @@ struct MemberProfileView: View {
         } message: { action in
             Text(confirmMessage(action, member: member))
         }
+        .alert("Couldn't make a code", isPresented: Binding(
+            get: { inviteError != nil }, set: { if !$0 { inviteError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(inviteError ?? "")
+        }
         .alert("Personal login", isPresented: $showLoginInfo) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Adding a personal login arrives with the FamilyTasks server.")
+            Text("Adding a personal login arrives with the Kinflo server.")
+        }
+    }
+
+    /// The server makes the code; then the QR screen shows it.
+    private func makeInvite(for member: Member, signOutDevices: Bool) {
+        Task {
+            do {
+                try await store.newInvite(for: member.id, signOutDevices: signOutDevices)
+                router.push(.invite(memberID: member.id))
+            } catch {
+                inviteError = error.localizedDescription
+            }
         }
     }
 
@@ -181,8 +201,7 @@ struct MemberProfileView: View {
             if canManage && !member.isInvited {
                 if member.invite == nil || member.invite!.isExpired { RowDivider() }
                 Button {
-                    store.newInvite(for: member.id, signOutDevices: false)
-                    router.push(.invite(memberID: member.id))
+                    makeInvite(for: member, signOutDevices: false)
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "plus")
@@ -283,8 +302,7 @@ struct MemberProfileView: View {
         switch action {
         case .newPhone:
             Button("Sign out old phone & show code") {
-                store.newInvite(for: member.id, signOutDevices: true)
-                router.push(.invite(memberID: member.id))
+                makeInvite(for: member, signOutDevices: true)
             }
         case .signOutDevices:
             Button("Sign out everywhere", role: .destructive) {

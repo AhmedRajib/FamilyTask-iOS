@@ -85,10 +85,64 @@ final class TonePreviewPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
     }
 }
 
-/// Local notifications. For now: permission and test notifications with the chosen sounds.
-/// Real task reminders will use the same sounds when they're added.
-final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
+/// Local notifications: permission, test notifications with the chosen sounds, and the
+/// actions on task reminders (scheduled by `TaskReminders`).
+final class NotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
+
+    /// A reminder (or an urgent alarm's "View task") was tapped: MainTabsView opens this task.
+    @Published var openTaskID: UUID?
+    /// Premium urgent reminder that arrived while the app was open, or was tapped: the full-screen
+    /// call screen (UrgentCallView) is showing it.
+    @Published var incomingCall: TaskReminders.UrgentCall?
+    /// Set at launch so "Mark done" works even when the app was opened in the background.
+    var session: AppSession?
+
+    /// Checked again when a ringing reminder arrives: Premium may have ended since it was scheduled.
+    var isPremiumNow: Bool { session?.store?.isPremium ?? false }
+
+    /// The "Mark done" / "Snooze" buttons on task reminders.
+    func registerCategories() {
+        let done = UNNotificationAction(identifier: TaskReminders.doneAction, title: "Mark done",
+                                        options: [], icon: UNNotificationActionIcon(systemImageName: "checkmark.circle"))
+        let snooze = UNNotificationAction(identifier: TaskReminders.snoozeAction,
+                                          title: "Snooze \(TaskReminders.snoozeMinutes) min",
+                                          options: [], icon: UNNotificationActionIcon(systemImageName: "clock"))
+        let category = UNNotificationCategory(identifier: TaskReminders.category, actions: [done, snooze],
+                                              intentIdentifiers: [], options: [])
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let content = response.notification.request.content
+        let action = response.actionIdentifier
+        guard let raw = content.userInfo["taskID"] as? String, let id = UUID(uuidString: raw) else {
+            completionHandler()
+            return
+        }
+        Task { @MainActor in
+            switch action {
+            case TaskReminders.doneAction:
+                if let store = self.session?.store, let task = store.task(id), !task.isDone {
+                    store.toggleDone(id)
+                }
+            case TaskReminders.snoozeAction:
+                TaskReminders.snooze(content, taskID: id)
+            case UNNotificationDefaultActionIdentifier:
+                if content.userInfo["ring"] as? Bool == true, self.isPremiumNow {
+                    // It already rang as a notification: show the call screen to answer it.
+                    self.incomingCall = TaskReminders.UrgentCall(taskID: id, title: content.title, body: content.body)
+                } else {
+                    self.openTaskID = id
+                }
+            default:
+                break
+            }
+            completionHandler()
+        }
+    }
 
     /// Asks for permission if not asked yet. Returns whether notifications are allowed.
     func requestPermission() async -> Bool {
@@ -133,6 +187,22 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let content = notification.request.content
+        if content.userInfo["ring"] as? Bool == true,
+           let raw = content.userInfo["taskID"] as? String, let id = UUID(uuidString: raw) {
+            Task { @MainActor in
+                guard self.isPremiumNow else {
+                    // Premium ended since it was scheduled: a normal urgent banner instead.
+                    completionHandler([.banner, .list, .sound])
+                    return
+                }
+                // Premium urgent while the app is open: ring full screen like a call, no banner.
+                self.incomingCall = TaskReminders.UrgentCall(taskID: id, title: content.title, body: content.body)
+                UrgentRinger.shared.start()
+                completionHandler([.list])
+            }
+            return
+        }
         completionHandler([.banner, .list, .sound])
     }
 }

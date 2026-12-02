@@ -8,10 +8,23 @@ struct SoundsView: View {
     @ObservedObject private var settings = SoundSettings.shared
     @State private var testMessage: String?
     @State private var showDenied = false
+    @EnvironmentObject private var store: FamilyStore
+    @ObservedObject private var permissions = ReminderPermissions.shared
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                Button { router.push(.reminderPermissions) } label: {
+                    let needs = permissions.needsAttention(isPremium: store.isPremium)
+                    DetailRow(icon: "alarm.fill", tint: Theme.urgent, title: "Reminders & alarms",
+                              value: needs ? "Turn on" : "On",
+                              valueColor: needs ? Theme.urgent : Theme.done)
+                }
+                .buttonStyle(.plain)
+                .card(padding: 0)
+                .padding(.bottom, 24)
+                .task { await permissions.refresh() }
+
                 SectionLabel("Sounds").padding(.bottom, 8)
                 VStack(spacing: 0) {
                     Button { router.push(.tonePicker(.notification)) } label: {
@@ -73,7 +86,7 @@ struct SoundsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Turn on notifications for FamilyTasks in Settings to hear reminders.")
+            Text("Turn on notifications for Kinflo in Settings to hear reminders.")
         }
     }
 

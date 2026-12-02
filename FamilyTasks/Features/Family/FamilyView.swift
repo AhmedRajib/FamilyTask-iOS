@@ -49,6 +49,14 @@ struct FamilyView: View {
                                   value: ToneLibrary.name(of: SoundSettings.shared.notificationToneID))
                     }
                     .buttonStyle(.plain)
+                    if store.canLinkPhone {
+                        RowDivider()
+                        Button { router.push(.linkPhone) } label: {
+                            DetailRow(icon: "qrcode", tint: Theme.brand, title: "Use on another phone",
+                                      value: "Scan to sign in")
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .card(padding: 0)
                 .padding(.vertical, 16)
@@ -109,6 +117,7 @@ struct FamilyView: View {
     /// Test tools: look at the app as another member (to check permissions), or start over.
     private var debugMenu: some View {
         Menu {
+            if store.isDemo {
             Picker("Use the app as", selection: Binding(
                 get: { store.currentMemberID },
                 set: { id in withAnimation(Theme.spring) { store.switchUser(to: id) } }
@@ -116,6 +125,7 @@ struct FamilyView: View {
                 ForEach(store.family.members) { member in
                     Text("\(member.name) · \(member.role.title)").tag(member.id)
                 }
+            }
             }
             Button("Sign out") { session.signOut() }
             Button("Reset everything", role: .destructive) { session.resetEverything() }

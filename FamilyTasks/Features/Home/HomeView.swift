@@ -26,6 +26,7 @@ struct HomeView: View {
                 } else {
                     memberStrip
                 }
+                ReminderPermissionsBanner()
                 stats.reveal(appeared, order: 2)
                 filterControl.reveal(appeared, order: 3)
                 taskList(list)

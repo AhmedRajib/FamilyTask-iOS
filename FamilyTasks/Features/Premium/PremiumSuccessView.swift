@@ -123,7 +123,8 @@ struct PremiumSuccessView: View {
         switch feature {
         case .locationReminders: ("Add a location reminder 📍", .newTask(templateID: nil))
         case .customSounds: ("Choose your own sounds 🎵", .sounds)
-        case .urgentRing, .starsRewards, nil: nil
+        case .urgentRing: ("Pick your urgent ringtone 📞", .sounds)
+        case .starsRewards, nil: nil
         }
     }
 }

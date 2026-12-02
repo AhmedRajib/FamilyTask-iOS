@@ -48,6 +48,10 @@ enum Route: Hashable {
     case memberProfile(UUID)
     case search
     case sounds
+    /// "Use Kinflo on another phone": my QR code.
+    case linkPhone
+    /// Notifications, Time Sensitive and alarms for reminders.
+    case reminderPermissions
     case tonePicker(ToneKind)
 }
 

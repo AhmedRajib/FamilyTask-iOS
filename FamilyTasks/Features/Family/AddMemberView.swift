@@ -9,6 +9,8 @@ struct AddMemberView: View {
     @State private var role: Role = .child
     @State private var colorHex: UInt32 = Member.palette[3]
     @State private var didLoad = false
+    @State private var working = false
+    @State private var errorMessage: String?
     @FocusState private var focused: Bool
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
@@ -50,12 +52,19 @@ struct AddMemberView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.background, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button(trimmed.isEmpty ? "Create invite" : "Create \(trimmed)'s invite", action: create)
+            Button(working ? "Creating…" : trimmed.isEmpty ? "Create invite" : "Create \(trimmed)'s invite", action: create)
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(trimmed.isEmpty || !store.permissions.canManageMembers)
+                .disabled(trimmed.isEmpty || !store.permissions.canManageMembers || working)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
                 .background(Theme.background)
+        }
+        .alert("Couldn't add them", isPresented: Binding(
+            get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
         }
         .onAppear {
             guard !didLoad else { return }
@@ -76,9 +85,17 @@ struct AddMemberView: View {
     }
 
     private func create() {
-        guard let member = store.addMember(name: trimmed, role: role, colorHex: colorHex) else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        router.replaceTop(with: .invite(memberID: member.id))
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let member = try await store.addMember(name: trimmed, role: role, colorHex: colorHex)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                router.replaceTop(with: .invite(memberID: member.id))
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }
 
@@ -106,7 +123,7 @@ struct InviteView: View {
     private func content(member: Member, invite: Invite) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                (Text("On \(member.name)'s phone, open FamilyTasks → ")
+                (Text("On \(member.name)'s phone, open Kinflo → ")
                  + Text("Join a family").bold()
                  + Text(", then scan this code."))
                     .font(.system(size: 15))
@@ -176,7 +193,7 @@ struct InviteView: View {
     }
 
     private func shareText(member: Member, invite: Invite) -> String {
-        "Join \(store.family.name) on FamilyTasks! Open the app, tap \"Join a family\" and enter this code: \(invite.code)\n(It works once and expires in 7 days.)"
+        "Join \(store.family.name) on Kinflo! Open the app, tap \"Join a family\" and enter this code: \(invite.code)\n(It works once and expires in 7 days.)"
     }
 }
 

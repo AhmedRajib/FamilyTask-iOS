@@ -35,8 +35,6 @@ final class LocalServer {
 
     private let fileURL: URL?
     private var contents: Contents
-    /// Email sign-in codes waiting to be checked: email → code.
-    private var pendingEmailCodes: [String: String] = [:]
 
     init(fileURL: URL?) {
         self.fileURL = fileURL
@@ -149,21 +147,6 @@ final class LocalServer {
     /// Upper-case letters and digits only, so "k7q2 m9xa" matches "K7Q2-M9XA".
     static func normalise(_ code: String) -> String {
         code.uppercased().filter { ($0.isLetter || $0.isNumber) && $0.isASCII }
-    }
-
-    // MARK: - Email sign-in
-
-    /// The real server emails this. Locally it's returned so the screen can show it.
-    func sendEmailCode(to email: String) -> String {
-        let code = String(format: "%06d", Int.random(in: 0...999_999))
-        pendingEmailCodes[email.lowercased()] = code
-        return code
-    }
-
-    func verifyEmailCode(_ code: String, for email: String) -> Bool {
-        guard pendingEmailCodes[email.lowercased()] == code else { return false }
-        pendingEmailCodes[email.lowercased()] = nil
-        return true
     }
 
     // MARK: - Demo data

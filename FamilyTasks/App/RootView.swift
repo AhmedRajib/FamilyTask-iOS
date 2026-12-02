@@ -7,6 +7,8 @@ struct RootView: View {
     var body: some View {
         Group {
             switch session.phase {
+            case .loading:
+                OpeningFamilyView().transition(.opacity)
             case .signedOut:
                 WelcomeView().phoneWidth().transition(.opacity)
             case .needsFamily:
@@ -14,6 +16,7 @@ struct RootView: View {
             case .ready:
                 if let store = session.store {
                     MainTabsView()
+                        .overlay { ProblemBanner() }
                         .environmentObject(store)
                         // A different family or person gets a fresh app (tabs, stacks).
                         .id(ObjectIdentifier(store))
@@ -22,6 +25,49 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: session.phase)
+    }
+}
+
+/// While the family downloads after sign-in.
+private struct OpeningFamilyView: View {
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView().controlSize(.large)
+            Text("Opening your family…")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.ink2)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// A change the server refused, shown for a few seconds at the top.
+private struct ProblemBanner: View {
+    @EnvironmentObject private var store: FamilyStore
+
+    var body: some View {
+        VStack {
+            if let problem = store.problem {
+                Text(problem)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 11)
+                    .background(Theme.ink.opacity(0.92), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .onTapGesture { store.problem = nil }
+                    .task(id: problem) {
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        withAnimation(Theme.spring) { store.problem = nil }
+                    }
+            }
+            Spacer()
+        }
+        .animation(Theme.spring, value: store.problem)
     }
 }
 
@@ -68,6 +114,14 @@ struct MainTabsView: View {
             LockedFeatureSheet(feature: feature).environmentObject(store)
         }
         .task { await syncPremium() }
+        // A tapped reminder, or "View task" on an urgent alarm: open that task.
+        .onReceive(NotificationManager.shared.$openTaskID) { id in
+            guard let id else { return }
+            NotificationManager.shared.openTaskID = nil
+            guard store.task(id) != nil else { return }
+            router.tab = .home
+            router.push(.taskDetail(id))
+        }
         .onAppear {
             #if DEBUG
             // Simulator checks: `simctl launch … -startTab Calendar` opens that tab.
@@ -75,6 +129,19 @@ struct MainTabsView: View {
             if let i = args.firstIndex(of: "-startTab"), i + 1 < args.count,
                let tab = AppTab.allCases.first(where: { $0.title == args[i + 1] }) {
                 router.tab = tab
+            }
+            // `-openPermissions` opens Reminders & alarms.
+            if args.contains("-openPermissions") { router.push(.reminderPermissions) }
+            // `-openLinkPhone` opens Use on another phone.
+            if args.contains("-openLinkPhone") {
+                router.tab = .family
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { router.push(.linkPhone) }
+            }
+            // `-openTask "Pick up Ali from school"` opens that task.
+            if let i = args.firstIndex(of: "-openTask"), i + 1 < args.count,
+               let task = store.tasks.first(where: { $0.title == args[i + 1] }) {
+                router.tab = .home
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { router.push(.taskDetail(task.id)) }
             }
             #endif
             // Right after creating a family, go straight to adding the first member.
@@ -93,7 +160,8 @@ struct MainTabsView: View {
               subscription.expiresAt > (store.family.premium?.expiresAt ?? .distantPast) else { return }
         store.activatePremium(productID: subscription.productID,
                               expiresAt: subscription.expiresAt,
-                              isTrial: subscription.isTrial)
+                              isTrial: subscription.isTrial,
+                              transactionID: subscription.transactionID)
     }
 
     // MARK: - Chrome per layout
@@ -199,6 +267,8 @@ struct RouteView: View {
         case .memberProfile(let id): MemberProfileView(memberID: id)
         case .search: SearchView()
         case .sounds: SoundsView()
+        case .linkPhone: LinkPhoneView()
+        case .reminderPermissions: ReminderPermissionsView()
         case .tonePicker(let kind): TonePickerView(kind: kind)
         }
     }

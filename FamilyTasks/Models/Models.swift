@@ -62,19 +62,25 @@ struct Member: Identifiable, Codable, Hashable {
     var accountID: String? = nil
     var devices: [Device] = []
     var invite: Invite? = nil
+    /// From the server: has a login or a signed-in phone. Other people's phone lists are
+    /// private to parents, so the app can't work this out from `devices` alone.
+    var joined: Bool? = nil
 
     var initial: String { String(name.prefix(1)).uppercased() }
     var color: Color { Color(hex: colorHex) }
 
     /// Added by a parent but not yet joined on any device.
-    var isInvited: Bool { accountID == nil && devices.isEmpty }
+    var isInvited: Bool {
+        if let joined { return !joined }
+        return accountID == nil && devices.isEmpty
+    }
 
     static let palette: [UInt32] = [0x3D7BD9, 0xE86A92, 0x9B6DD8, 0x2E9E6B, 0xE08A3C, 0x14A3B8]
 }
 
 /// How someone signed in on this device.
 struct Account: Codable, Hashable {
-    enum Provider: String, Codable { case apple, email, demo }
+    enum Provider: String, Codable { case apple, google, email, demo }
 
     var id: String
     var name: String
@@ -183,8 +189,8 @@ enum PremiumFeature: String, Codable, CaseIterable, Identifiable {
 
     var isAvailable: Bool {
         switch self {
-        case .locationReminders, .customSounds: true
-        case .urgentRing, .starsRewards: false
+        case .locationReminders, .customSounds, .urgentRing: true
+        case .starsRewards: false
         }
     }
 
@@ -407,4 +413,20 @@ struct TaskComment: Identifiable, Codable, Hashable {
     var authorID: UUID
     var text: String
     var createdAt: Date = .now
+    /// Emoji reactions, one per person (member id → emoji). Optional so older saved comments load.
+    var reactions: [UUID: String]? = nil
+
+    var allReactions: [UUID: String] { reactions ?? [:] }
+
+    /// Distinct emoji, most used first (ties keep a stable order), for the little pill under the bubble.
+    var reactionSummary: [(emoji: String, count: Int)] {
+        let counts = Dictionary(allReactions.values.map { ($0, 1) }, uniquingKeysWith: +)
+        return counts.map { (emoji: $0.key, count: $0.value) }
+            .sorted { $0.count != $1.count ? $0.count > $1.count : $0.emoji < $1.emoji }
+    }
+}
+
+/// The quick reactions offered on a long press, like Messenger and WhatsApp.
+enum Reactions {
+    static let quick = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
 }

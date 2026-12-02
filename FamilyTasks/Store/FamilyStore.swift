@@ -13,22 +13,37 @@ final class FamilyStore: ObservableObject {
     @Published private(set) var tasks: [FamilyTask]
     @Published private(set) var currentMemberID: UUID
 
-    /// Sends every change to the server (the local stand-in for now).
-    private let onSave: (Family, [FamilyTask]) -> Void
+    /// A change the server refused (e.g. someone else deleted the task first). Shown briefly.
+    @Published var problem: String?
 
-    init(family: Family, tasks: [FamilyTask], currentMemberID: UUID,
-         onSave: @escaping (Family, [FamilyTask]) -> Void) {
+    /// Sends every change to the Kinflo server (or the demo stand-in).
+    private let backend: FamilyBackend
+
+    init(family: Family, tasks: [FamilyTask], currentMemberID: UUID, backend: FamilyBackend) {
         self.family = family
         self.tasks = tasks
         self.currentMemberID = currentMemberID
-        self.onSave = onSave
+        self.backend = backend
     }
 
     /// Sample family that saves nowhere, for SwiftUI previews.
     static func preview() -> FamilyStore {
         let sample = SampleData.make()
         return FamilyStore(family: sample.family, tasks: sample.tasks,
-                           currentMemberID: sample.currentMemberID) { _, _ in }
+                           currentMemberID: sample.currentMemberID, backend: PreviewBackend())
+    }
+
+    /// The debug demo family (not the server). Debug tools are only offered there.
+    var isDemo: Bool { backend.isDemo }
+
+    /// Other people's changes, fetched from the server.
+    func replace(family: Family, tasks: [FamilyTask]) {
+        self.family = family
+        self.tasks = tasks
+    }
+
+    func report(_ message: String) {
+        problem = message
     }
 
     // MARK: - Lookups
@@ -150,7 +165,7 @@ final class FamilyStore: ObservableObject {
             task.location = nil
         }
         tasks.append(task)
-        save()
+        save(.createTask(task))
     }
 
     /// Saves changes to an existing task. Who did it is kept so the creator can be told.
@@ -183,7 +198,7 @@ final class FamilyStore: ObservableObject {
         task.editedByID = currentMemberID
         task.editedAt = .now
         tasks[i] = task
-        save()
+        save(.updateTask(task))
     }
 
     func toggleDone(_ id: UUID) {
@@ -201,16 +216,19 @@ final class FamilyStore: ObservableObject {
             tasks[j].completedAt = nil
             tasks[j].completedByID = nil
             tasks[j].nextOccurrenceID = nil
+            save(.reopen(task: id))
         } else {
             tasks[i].status = .done
             tasks[i].completedAt = .now
             tasks[i].completedByID = currentMemberID
-            if let next = nextOccurrence(of: tasks[i]) {
+            let next = nextOccurrence(of: tasks[i])
+            if let next {
                 tasks[i].nextOccurrenceID = next.id
                 tasks.append(next)
             }
+            // The server makes the same repeat copy, with the id this phone chose.
+            save(.complete(task: id, nextID: next?.id))
         }
-        save()
     }
 
     private func nextOccurrence(of task: FamilyTask) -> FamilyTask? {
@@ -249,7 +267,7 @@ final class FamilyStore: ObservableObject {
         if tasks[i].priority == .urgent && !permissions.canUseUrgent(assignees: [memberID]) {
             tasks[i].priority = .high
         }
-        save()
+        save(.reassign(task: id, member: memberID))
         return true
     }
 
@@ -260,8 +278,9 @@ final class FamilyStore: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let i = tasks.firstIndex(where: { $0.id == taskID }),
               visibleTasks.contains(where: { $0.id == taskID }) else { return }
-        tasks[i].comments = tasks[i].allComments + [TaskComment(authorID: currentMemberID, text: trimmed)]
-        save()
+        let comment = TaskComment(authorID: currentMemberID, text: trimmed)
+        tasks[i].comments = tasks[i].allComments + [comment]
+        save(.addComment(task: taskID, comment: comment.id, text: trimmed))
     }
 
     /// People can delete their own comments; parents can delete any.
@@ -274,20 +293,34 @@ final class FamilyStore: ObservableObject {
               let comment = tasks[i].allComments.first(where: { $0.id == commentID }),
               canDeleteComment(comment) else { return }
         tasks[i].comments = tasks[i].allComments.filter { $0.id != commentID }
-        save()
+        save(.deleteComment(task: taskID, comment: commentID))
+    }
+
+    /// My reaction on a comment: a new emoji replaces mine, the same one again takes it away.
+    func react(_ emoji: String, to commentID: UUID, in taskID: UUID) {
+        guard let i = tasks.firstIndex(where: { $0.id == taskID }),
+              visibleTasks.contains(where: { $0.id == taskID }),
+              var comments = tasks[i].comments,
+              let c = comments.firstIndex(where: { $0.id == commentID }) else { return }
+        var reactions = comments[c].allReactions
+        let newValue: String? = reactions[currentMemberID] == emoji ? nil : emoji
+        reactions[currentMemberID] = newValue
+        comments[c].reactions = reactions
+        tasks[i].comments = comments
+        save(.react(task: taskID, comment: commentID, emoji: newValue))
     }
 
     func toggleChecklistItem(task taskID: UUID, item itemID: UUID) {
         guard let i = tasks.firstIndex(where: { $0.id == taskID }),
               let j = tasks[i].checklist.firstIndex(where: { $0.id == itemID }) else { return }
         tasks[i].checklist[j].isDone.toggle()
-        save()
+        save(.checklist(task: taskID, item: itemID, isDone: tasks[i].checklist[j].isDone))
     }
 
     func accept(_ id: UUID) {
         guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
         tasks[i].status = .open
-        save()
+        save(.accept(task: id))
     }
 
     func decline(_ id: UUID, reason: String?) {
@@ -295,18 +328,18 @@ final class FamilyStore: ObservableObject {
         tasks[i].status = .declined
         let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         tasks[i].declineReason = trimmed.isEmpty ? nil : trimmed
-        save()
+        save(.decline(task: id, reason: tasks[i].declineReason))
     }
 
     func delete(_ id: UUID) {
         guard let task = task(id), permissions.canDelete(task) else { return }
         tasks.removeAll { $0.id == id }
-        save()
+        save(.deleteTask(id))
     }
 
     /// DEBUG: look at the app as another member, to check permissions.
     func switchUser(to id: UUID) {
-        guard member(id) != nil else { return }
+        guard isDemo, member(id) != nil else { return }
         currentMemberID = id
     }
 
@@ -315,12 +348,12 @@ final class FamilyStore: ObservableObject {
     var parentCount: Int { family.members.filter { $0.role == .parent }.count }
 
     /// Creates the profile and its first invite. The role is set here, never by the person joining.
-    @discardableResult
-    func addMember(name: String, role: Role, colorHex: UInt32) -> Member? {
-        guard permissions.canManageMembers else { return nil }
-        let member = Member(name: name, role: role, colorHex: colorHex, invite: LocalServer.makeInvite())
-        family.members.append(member)
-        save()
+    /// Needs a connection: the server makes the invite code.
+    func addMember(name: String, role: Role, colorHex: UInt32) async throws -> Member {
+        guard permissions.canManageMembers else { throw APIError(status: 403, code: "PARENTS_ONLY", message: "Only parents can add people.") }
+        let member = try await backend.addMember(self, name: name, role: role, colorHex: colorHex)
+        upsert(member, into: &family.members)
+        save(nil)
         return member
     }
 
@@ -328,7 +361,7 @@ final class FamilyStore: ObservableObject {
         guard let i = index(of: id), permissions.canManageMembers || id == currentMemberID else { return }
         family.members[i].name = name
         family.members[i].colorHex = colorHex
-        save()
+        save(.updateMember(id, name: name, colorHex: colorHex))
     }
 
     /// Whether `id` can be given `role`. The last parent can't be downgraded.
@@ -341,25 +374,39 @@ final class FamilyStore: ObservableObject {
     func setRole(_ id: UUID, to role: Role) {
         guard canChangeRole(of: id, to: role), let i = index(of: id) else { return }
         family.members[i].role = role
-        save()
+        save(.setRole(id, role: role))
     }
 
     /// A fresh one-time code. With `signOutDevices`, existing devices stop working ("Set up a new phone").
+    /// Needs a connection: the server makes the code.
     @discardableResult
-    func newInvite(for id: UUID, signOutDevices: Bool) -> Invite? {
-        guard permissions.canManageMembers, let i = index(of: id) else { return nil }
-        let invite = LocalServer.makeInvite()
+    func newInvite(for id: UUID, signOutDevices: Bool) async throws -> Invite {
+        guard permissions.canManageMembers, index(of: id) != nil else {
+            throw APIError(status: 403, code: "PARENTS_ONLY", message: "Only parents can make invite codes.")
+        }
+        let invite = try await backend.newInvite(self, for: id, signOutDevices: signOutDevices)
+        guard let i = index(of: id) else { return invite }
         family.members[i].invite = invite
-        if signOutDevices { family.members[i].devices = [] }
-        save()
+        if signOutDevices {
+            family.members[i].devices = []
+            if family.members[i].accountID == nil { family.members[i].joined = false }
+        }
+        save(nil)
         return invite
     }
+
+    /// Grown-ups can sign another phone in as themselves; a parent sets up a child's phone.
+    var canLinkPhone: Bool { me.role != .child }
+
+    func makeLinkCode() async throws -> LinkCode { try await backend.makeLinkCode(self) }
+    func cancelLinkCode() async { await backend.cancelLinkCode(self) }
 
     func signOutAllDevices(of id: UUID) {
         guard permissions.canManageMembers, let i = index(of: id) else { return }
         family.members[i].devices = []
         family.members[i].invite = nil
-        save()
+        if family.members[i].accountID == nil { family.members[i].joined = false }
+        save(.signOutMember(id))
     }
 
     func canRemove(_ id: UUID) -> Bool {
@@ -374,7 +421,7 @@ final class FamilyStore: ObservableObject {
         family.placeRequests?.removeAll { $0.memberID == id }
         for i in tasks.indices { tasks[i].assigneeIDs.removeAll { $0 == id } }
         tasks.removeAll { $0.assigneeIDs.isEmpty || ($0.isPrivate && $0.creatorID == id) }
-        save()
+        save(.removeMember(id))
     }
 
     private func index(of id: UUID) -> Int? { family.members.firstIndex { $0.id == id } }
@@ -385,19 +432,19 @@ final class FamilyStore: ObservableObject {
     func saveTemplate(_ template: TaskTemplate) {
         guard permissions.canManageShortcuts else { return }
         upsert(template, into: &family.templates)
-        save()
+        save(.saveTemplate(template))
     }
 
     func deleteTemplate(_ id: UUID) {
         guard permissions.canManageShortcuts else { return }
         family.templates.removeAll { $0.id == id }
-        save()
+        save(.deleteTemplate(id))
     }
 
     func savePlace(_ place: Place) {
         guard permissions.canManageShortcuts else { return }
         upsert(place, into: &family.places)
-        save()
+        save(.savePlace(place))
     }
 
     /// Quick tasks that used it keep working without a place. Existing tasks are left alone.
@@ -407,14 +454,14 @@ final class FamilyStore: ObservableObject {
         for i in family.templates.indices where family.templates[i].placeID == id {
             family.templates[i].placeID = nil
         }
-        save()
+        save(.deletePlace(id))
     }
 
     func saveTime(_ time: TimeShortcut) {
         guard permissions.canManageShortcuts else { return }
         upsert(time, into: &family.times)
         family.times.sort { ($0.hour, $0.minute) < ($1.hour, $1.minute) }
-        save()
+        save(.saveTime(time))
     }
 
     /// Quick tasks that used it keep working without a set time. Existing tasks are left alone.
@@ -424,7 +471,7 @@ final class FamilyStore: ObservableObject {
         for i in family.templates.indices where family.templates[i].timeShortcutID == id {
             family.templates[i].timeShortcutID = nil
         }
-        save()
+        save(.deleteTime(id))
     }
 
     func templates(usingPlace id: UUID) -> [TaskTemplate] { family.templates.filter { $0.placeID == id } }
@@ -460,7 +507,7 @@ final class FamilyStore: ObservableObject {
         let request = PlaceRequest(memberID: currentMemberID, place: place, hint: hint,
                                    forTaskTitle: forTaskTitle?.isEmpty == false ? forTaskTitle : nil)
         family.placeRequests = (family.placeRequests ?? []) + [request]
-        save()
+        save(.requestPlace(request))
         return true
     }
 
@@ -474,7 +521,8 @@ final class FamilyStore: ObservableObject {
         family.placeRequests?[i].approvedPlaceID = final.id
         family.placeRequests?[i].decidedBy = currentMemberID
         family.placeRequests?[i].decidedAt = .now
-        save()
+        // Only send the place when the parent changed it.
+        save(.approvePlace(id, place: final == request.place ? nil : final))
     }
 
     func declinePlaceRequest(_ id: UUID) {
@@ -483,7 +531,7 @@ final class FamilyStore: ObservableObject {
         family.placeRequests?[i].status = .declined
         family.placeRequests?[i].decidedBy = currentMemberID
         family.placeRequests?[i].decidedAt = .now
-        save()
+        save(.declinePlace(id))
     }
 
     /// The child clears an answered request from their Inbox (or cancels one still waiting).
@@ -494,7 +542,7 @@ final class FamilyStore: ObservableObject {
         } else {
             family.placeRequests?[i].isDismissed = true
         }
-        save()
+        save(.dismissPlace(id))
     }
 
     private func placeRequestIndex(_ id: UUID) -> Int? { family.placeRequests?.firstIndex { $0.id == id } }
@@ -517,12 +565,13 @@ final class FamilyStore: ObservableObject {
     }
 
     /// Called after a parent subscribes (or on launch, when their subscription renewed).
-    func activatePremium(productID: String, expiresAt: Date, isTrial: Bool) {
+    /// The server checks the purchase with Apple and turns Premium on for every phone.
+    func activatePremium(productID: String, expiresAt: Date, isTrial: Bool, transactionID: String?) {
         guard permissions.canPay else { return }
         family.premium = PremiumStatus(productID: productID, expiresAt: expiresAt,
                                        isTrial: isTrial, purchasedBy: currentMemberID)
         family.premiumRequests = []
-        save()
+        save(transactionID.map { .verifyPurchase(productID: productID, transactionID: $0) })
     }
 
     /// Requests waiting for a parent, newest first.
@@ -537,19 +586,20 @@ final class FamilyStore: ObservableObject {
 
     func askForPremium(_ feature: PremiumFeature) {
         guard !hasAskedForPremium(feature) else { return }
-        family.premiumRequests = (family.premiumRequests ?? []) + [PremiumRequest(memberID: currentMemberID, feature: feature)]
-        save()
+        let request = PremiumRequest(memberID: currentMemberID, feature: feature)
+        family.premiumRequests = (family.premiumRequests ?? []) + [request]
+        save(.askPremium(id: request.id, feature: feature))
     }
 
     func dismissPremiumRequest(_ id: UUID) {
         family.premiumRequests?.removeAll { $0.id == id }
-        save()
+        save(.dismissPremiumRequest(id))
     }
 
     // MARK: - Helpers
 
-    private func save() {
-        onSave(family, tasks)
+    private func save(_ op: ServerOp?) {
+        backend.changed(self, op: op)
     }
 
     private static func isToday(_ date: Date?) -> Bool {
