@@ -6,13 +6,14 @@ import SwiftUI
 /// sign in first so they can get back in later (a link code brings its login with it).
 struct JoinFamilyView: View {
     @EnvironmentObject private var session: AppSession
-    @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var scanned = false
     @State private var cameraAccess = CodeScannerView.access
     @State private var joinError: String?
     @State private var lookup: Lookup?
     @State private var joining = false
+    /// The "Sign in to join" popup for adults and parents.
+    @State private var signInFor: InviteInfo?
     @FocusState private var focused: Bool
 
     private enum Lookup: Equatable {
@@ -68,6 +69,9 @@ struct JoinFamilyView: View {
             Text(joinError ?? "")
         }
         .haptic(.success, trigger: scanned)
+        .sheet(item: $signInFor) { info in
+            InviteSignInSheet(info: info, code: normalised)
+        }
         // Check the code with the server once all 8 characters are in.
         .task(id: normalised) {
             guard normalised.count == 8 else { lookup = nil; return }
@@ -75,6 +79,8 @@ struct JoinFamilyView: View {
             do {
                 let info = try await session.lookupInvite(code: normalised)
                 lookup = .found(info)
+                // Adults and parents sign in first: ask right away instead of sending them back.
+                if needsSignIn { signInFor = info }
             } catch is CancellationError {
             } catch {
                 lookup = .failed(error.localizedDescription)
@@ -223,12 +229,7 @@ struct JoinFamilyView: View {
 
     private func join() {
         if needsSignIn {
-            // Back to the sign-in buttons; the code is used as soon as they've signed in.
-            session.pendingInviteCode = code
-            if case .found(let info) = lookup {
-                session.pendingInviteNote = "Almost there: sign in with Apple to join \(info.familyName) as \(info.memberName)."
-            }
-            dismiss()
+            if case .found(let info) = lookup { signInFor = info }
             return
         }
         joining = true
