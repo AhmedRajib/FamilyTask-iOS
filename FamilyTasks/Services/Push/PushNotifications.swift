@@ -3,7 +3,7 @@ import UIKit
 
 private let pushLog = Logger(subsystem: "com.ahmed.rajib.familytasks", category: "push")
 
-/// Push from the Kinflo server, straight from Apple (APNs, no Firebase SDK).
+/// Push from the Famtas server, straight from Apple (APNs, no Firebase SDK).
 ///
 /// - Alerts: a new task, a task done, a comment… shown by iOS itself.
 /// - Silent pushes ({"type":"sync"}): wake the app so it fetches the family's changes.

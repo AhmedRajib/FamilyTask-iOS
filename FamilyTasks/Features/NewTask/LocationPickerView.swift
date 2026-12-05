@@ -116,7 +116,7 @@ struct LocationPickerView: View {
                     HStack(spacing: 8) {
                         Text("⏳")
                         (Text("Still waiting: ") + Text("\(request.place.emoji) \(request.place.name)").bold()
-                         + Text(" · asked \(request.date.formatted(.relative(presentation: .named)))"))
+                         + Text(" · asked \(request.date.agoText)"))
                             .font(.system(size: 12.5))
                             .foregroundStyle(Theme.highText)
                         Spacer(minLength: 0)

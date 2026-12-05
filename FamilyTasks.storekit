@@ -1,7 +1,53 @@
 {
   "identifier": "6F1A2B3C",
   "nonRenewingSubscriptions": [],
-  "products": [],
+  "products": [
+    {
+      "displayPrice": "1.99",
+      "familyShareable": false,
+      "internalID": "41000001",
+      "localizations": [
+        {
+          "description": "A one-off tip for the Famtas developer",
+          "displayName": "A coffee",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.ahmed.rajib.familytasks.tip.coffee",
+      "referenceName": "Tip \u2013 A coffee",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "4.99",
+      "familyShareable": false,
+      "internalID": "41000002",
+      "localizations": [
+        {
+          "description": "A one-off tip for the Famtas developer",
+          "displayName": "Coffee and cake",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.ahmed.rajib.familytasks.tip.cake",
+      "referenceName": "Tip \u2013 Coffee and cake",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "9.99",
+      "familyShareable": false,
+      "internalID": "41000003",
+      "localizations": [
+        {
+          "description": "A one-off tip for the Famtas developer",
+          "displayName": "A big thank-you",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.ahmed.rajib.familytasks.tip.gift",
+      "referenceName": "Tip \u2013 A big thank-you",
+      "type": "Consumable"
+    }
+  ],
   "settings": {
     "_applicationInternalID": "",
     "_developerTeamID": "6P54JMN6W5",
@@ -32,14 +78,14 @@
           },
           "localizations": [
             {
-              "description": "All Kinflo Premium features for the whole family",
-              "displayName": "Kinflo Premium Yearly",
+              "description": "All Famtas Premium features for the whole family",
+              "displayName": "Famtas Premium Yearly",
               "locale": "en_US"
             }
           ],
           "productID": "com.ahmed.rajib.familytasks.premium.yearly",
           "recurringSubscriptionPeriod": "P1Y",
-          "referenceName": "Kinflo Premium Yearly",
+          "referenceName": "Famtas Premium Yearly",
           "subscriptionGroupID": "21000001",
           "type": "RecurringSubscription",
           "winbackOffers": []
@@ -54,14 +100,14 @@
           "introductoryOffer": null,
           "localizations": [
             {
-              "description": "All Kinflo Premium features for the whole family",
-              "displayName": "Kinflo Premium 6 Months",
+              "description": "All Famtas Premium features for the whole family",
+              "displayName": "Famtas Premium 6 Months",
               "locale": "en_US"
             }
           ],
           "productID": "com.ahmed.rajib.familytasks.premium.sixmonths",
           "recurringSubscriptionPeriod": "P6M",
-          "referenceName": "Kinflo Premium 6 Months",
+          "referenceName": "Famtas Premium 6 Months",
           "subscriptionGroupID": "21000001",
           "type": "RecurringSubscription",
           "winbackOffers": []
@@ -76,14 +122,14 @@
           "introductoryOffer": null,
           "localizations": [
             {
-              "description": "All Kinflo Premium features for the whole family",
-              "displayName": "Kinflo Premium Monthly",
+              "description": "All Famtas Premium features for the whole family",
+              "displayName": "Famtas Premium Monthly",
               "locale": "en_US"
             }
           ],
           "productID": "com.ahmed.rajib.familytasks.premium.monthly",
           "recurringSubscriptionPeriod": "P1M",
-          "referenceName": "Kinflo Premium Monthly",
+          "referenceName": "Famtas Premium Monthly",
           "subscriptionGroupID": "21000001",
           "type": "RecurringSubscription",
           "winbackOffers": []

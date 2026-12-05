@@ -4,16 +4,19 @@ import UIKit
 
 let apiLog = Logger(subsystem: "com.ahmed.rajib.familytasks", category: "api")
 
-/// Where the Kinflo API lives. Kinflo's own server — never SafeguardNote's.
+/// Where the Famtas API lives. Famtas's own server — never SafeguardNote's.
 enum APIConfig {
-    /// Release builds use the public server. Debug builds use the Mac's local server
-    /// (`npm run dev` in backend/). Any build can be pointed elsewhere with the launch argument
-    /// `-apiURL http://192.168.1.20:4100` (e.g. a real phone on the same Wi-Fi).
+    /// Release builds and real phones use the public server. Debug builds on the simulator use the Mac's local server
+    /// (`npm run dev` in backend/). Debug builds can be pointed elsewhere with the launch argument
+    /// `-apiURL http://192.168.1.20:4100` (e.g. a real phone on the same Wi-Fi). Release builds always use the live server.
     static var baseURL: URL {
+        #if DEBUG
         if let override = UserDefaults.standard.string(forKey: "apiURL"), let url = URL(string: override) {
             return url
         }
-        #if DEBUG
+        #endif
+        #if DEBUG && targetEnvironment(simulator)
+        // The Mac's local server; a real iPhone can't reach "localhost" on the Mac.
         return URL(string: "http://localhost:4100")!
         #else
         return URL(string: "https://kinflo.duckdns.org")!
@@ -36,10 +39,10 @@ struct APIError: LocalizedError {
     var isSignedOut: Bool { status == 401 }
 
     static let offline = APIError(status: 0, code: "OFFLINE",
-                                  message: "Can't reach Kinflo. Check your internet connection and try again.")
+                                  message: "Can't reach Famtas. Check your internet connection and try again.")
 }
 
-/// Talks to the Kinflo API. Keeps the short-lived access token in memory and the refresh token
+/// Talks to the Famtas API. Keeps the short-lived access token in memory and the refresh token
 /// in the Keychain, and renews the access token by itself when it runs out.
 final class APIClient {
     static let shared = APIClient()
@@ -94,7 +97,7 @@ final class APIClient {
             return try JSON.decoder.decode(T.self, from: data)
         } catch {
             apiLog.error("Couldn't read \(path, privacy: .public): \(String(describing: error), privacy: .public)")
-            throw APIError(status: 0, code: "BAD_REPLY", message: "Kinflo sent something unexpected. Please update the app.")
+            throw APIError(status: 0, code: "BAD_REPLY", message: "Famtas sent something unexpected. Please update the app.")
         }
     }
 

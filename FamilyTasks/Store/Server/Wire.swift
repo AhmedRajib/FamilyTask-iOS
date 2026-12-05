@@ -1,6 +1,6 @@
 import Foundation
 
-// What the Kinflo API sends back. Most app models decode straight from the server's JSON
+// What the Famtas API sends back. Most app models decode straight from the server's JSON
 // (the field names match); members and comments need a little mapping.
 
 /// Reply to sign-in, invite, create-family and refresh.
@@ -37,7 +37,7 @@ struct InviteInfo: Decodable {
     let colorHex: UInt32
     /// People already in the family.
     let members: [Person]
-    /// A "use Kinflo on another phone" code: signs in as this person, nothing new is joined.
+    /// A "use Famtas on another phone" code: signs in as this person, nothing new is joined.
     var isLink: Bool? = nil
 }
 

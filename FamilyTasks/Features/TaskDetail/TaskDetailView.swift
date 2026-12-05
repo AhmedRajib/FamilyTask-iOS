@@ -15,6 +15,9 @@ struct TaskDetailView: View {
     @State private var declineReason = ""
     /// The comment whose reaction bar is open; any tap on the screen closes it.
     @State private var reactingTo: UUID?
+    /// Width of this screen (the detail pane on a tablet). Notes sit beside the facts only when
+    /// both fit; a narrow pane (iPad portrait, Split View) stacks them instead.
+    @State private var width: CGFloat = 0
 
     var body: some View {
         if let task = store.task(taskID) {
@@ -37,6 +40,11 @@ struct TaskDetailView: View {
             }
         }
         .background(Theme.background)
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { width = proxy.size.width }
+                .onChange(of: proxy.size.width) { width = $0 }
+        })
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.background, for: .navigationBar)
@@ -96,7 +104,7 @@ struct TaskDetailView: View {
     private func editedLine(_ task: FamilyTask) -> some View {
         if let editorID = task.editedByID, let editedAt = task.editedAt {
             let editor = store.member(editorID)
-            Label("Edited by \(editor?.id == me.id ? "you" : editor?.name ?? "someone") · \(editedAt.formatted(.relative(presentation: .named)))",
+            Label("Edited by \(editor?.id == me.id ? "you" : editor?.name ?? "someone") · \(editedAt.agoText)",
                   systemImage: "pencil")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.ink3)
@@ -104,6 +112,9 @@ struct TaskDetailView: View {
     }
 
     // MARK: - Tablet layout (T1 detail)
+
+    /// Below this the facts column gets too narrow for two columns (words break mid-word).
+    private static let twoColumnWidth: CGFloat = 620
 
     /// Header, then two columns: facts and checklist on the left, notes on the right.
     private func wideContent(_ task: FamilyTask, creator: Member?) -> some View {
@@ -123,7 +134,7 @@ struct TaskDetailView: View {
                 }
                 .padding(.bottom, 4)
             }
-            Text("From \(creator?.id == me.id ? "you" : creator?.name ?? "someone") · \(task.createdAt.formatted(.relative(presentation: .named)))")
+            Text("From \(creator?.id == me.id ? "you" : creator?.name ?? "someone") · \(task.createdAt.agoText)")
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.ink2)
             Text(task.title)
@@ -136,32 +147,38 @@ struct TaskDetailView: View {
 
             statusBanner(task, creator: creator)
 
-            HStack(alignment: .top, spacing: 22) {
-                VStack(alignment: .leading, spacing: 0) {
-                    infoGrid(task, creator: creator)
-                    if let location = task.location, let place = store.place(for: location) {
-                        locationCard(place, trigger: location.trigger)
-                    }
-                    if !task.checklist.isEmpty {
-                        checklist(task).padding(.top, 20)
-                    }
+            let facts = VStack(alignment: .leading, spacing: 0) {
+                infoGrid(task, creator: creator)
+                if let location = task.location, let place = store.place(for: location) {
+                    locationCard(place, trigger: location.trigger)
                 }
-                .frame(maxWidth: .infinity)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionLabel("Notes")
-                    Text(task.notes.isEmpty ? "No notes" : task.notes)
-                        .font(.system(size: 15))
-                        .foregroundStyle(task.notes.isEmpty ? Theme.ink3 : Theme.ink2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .card()
-                    CommentsSection(task: task, pickingFor: $reactingTo).padding(.top, 14)
+                if !task.checklist.isEmpty {
+                    checklist(task).padding(.top, 20)
                 }
-                // Facts get the room; notes keep a readable column.
-                .frame(minWidth: 190, idealWidth: 250, maxWidth: 300)
+            }
+            let notes = VStack(alignment: .leading, spacing: 8) {
+                SectionLabel("Notes")
+                Text(task.notes.isEmpty ? "No notes" : task.notes)
+                    .font(.system(size: 15))
+                    .foregroundStyle(task.notes.isEmpty ? Theme.ink3 : Theme.ink2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card()
+                CommentsSection(task: task, pickingFor: $reactingTo).padding(.top, 14)
+            }
+            if width >= Self.twoColumnWidth {
+                HStack(alignment: .top, spacing: 22) {
+                    facts.frame(maxWidth: .infinity)
+                    // Facts get the room; notes keep a readable column.
+                    notes.frame(minWidth: 190, idealWidth: 250, maxWidth: 300)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 22) {
+                    facts.frame(maxWidth: .infinity)
+                    notes.frame(maxWidth: .infinity)
+                }
             }
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, width >= Self.twoColumnWidth ? 28 : 20)
         .padding(.vertical, 20)
         .frame(maxWidth: TabletMetrics.detailMaxWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)

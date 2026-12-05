@@ -220,7 +220,7 @@ struct ReminderPermissionsView: View {
                 .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(Theme.ink)
                 .padding(.top, 6)
-            Text("Kinflo needs your OK to remind you on time, and to ring for urgent tasks.")
+            Text("Famtas needs your OK to remind you on time, and to ring for urgent tasks.")
                 .font(.system(size: 15))
                 .foregroundStyle(Theme.ink2)
                 .multilineTextAlignment(.center)
@@ -256,9 +256,9 @@ struct ReminderPermissionsView: View {
     private var footnote: String {
         if permissions.notifications == .off || permissions.alarms == .off || permissions.timeSensitive == .off
             || permissions.location == .off {
-            return "Something was turned off before, so iPhone only lets you change it in Settings → Kinflo."
+            return "Something was turned off before, so iPhone only lets you change it in Settings → Famtas."
         }
-        return "You can change these any time in Settings → Kinflo."
+        return "You can change these any time in Settings → Famtas."
     }
 
     private func row(icon: String, tint: Color, title: String, detail: String,
@@ -319,6 +319,15 @@ struct ReminderPermissionsBanner: View {
     @ObservedObject private var permissions = ReminderPermissions.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    /// `-screenshots` (test builds) hides it for App Store screenshots.
+    private static var hiddenForScreenshots: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("-screenshots")
+        #else
+        false
+        #endif
+    }
+
     private var bannerTitle: String {
         if permissions.notifications != .allowed { return "Reminders are off" }
         if store.hasMyPlaceTasks && permissions.location != .allowed { return "Place reminders are off" }
@@ -327,7 +336,8 @@ struct ReminderPermissionsBanner: View {
 
     var body: some View {
         Group {
-            if !permissions.bannerDismissed && permissions.needsAttention(isPremium: store.isPremium, hasPlaceTasks: store.hasMyPlaceTasks) {
+            if !permissions.bannerDismissed && !Self.hiddenForScreenshots
+                && permissions.needsAttention(isPremium: store.isPremium, hasPlaceTasks: store.hasMyPlaceTasks) {
                 HStack(spacing: 12) {
                     Image(systemName: "bell.slash.fill")
                         .font(.system(size: 15, weight: .semibold))

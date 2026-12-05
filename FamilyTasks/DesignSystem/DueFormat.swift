@@ -45,3 +45,11 @@ enum DueFormat {
         return days == 1 ? "in 1 day" : "in \(days) days"
     }
 }
+
+extension Date {
+    /// "5 minutes ago", "yesterday" for something that already happened. A time slightly in the
+    /// future (another phone's clock running ahead) reads "now", never "in 10 hours".
+    var agoText: String {
+        Swift.min(self, .now).formatted(.relative(presentation: .named))
+    }
+}

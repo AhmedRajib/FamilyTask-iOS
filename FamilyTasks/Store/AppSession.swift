@@ -5,7 +5,7 @@ import OSLog
 /// Who is using this device and which family they're in. Drives the top-level screen:
 /// Welcome (A1) → Create or join (A3) → the app.
 ///
-/// Families live on the Kinflo server. Debug builds can also open a demo family that stays on
+/// Families live on the Famtas server. Debug builds can also open a demo family that stays on
 /// this device (`LocalServer`), for trying things out and for screenshots.
 final class AppSession: ObservableObject {
     enum Phase { case loading, signedOut, needsFamily, ready }

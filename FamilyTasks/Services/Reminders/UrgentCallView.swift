@@ -51,7 +51,7 @@ struct UrgentCallView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                Text("KINFLO · URGENT")
+                Text("FAMTAS · URGENT")
                     .font(.system(size: 11, weight: .bold))
                     .tracking(2)
                     .foregroundStyle(.white.opacity(0.8))

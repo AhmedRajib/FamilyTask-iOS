@@ -123,7 +123,7 @@ struct MemberProfileView: View {
         .alert("Personal login", isPresented: $showLoginInfo) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Adding a personal login arrives with the Kinflo server.")
+            Text("Adding a personal login arrives with the Famtas server.")
         }
     }
 
@@ -357,6 +357,36 @@ struct MemberProfileView: View {
             .foregroundStyle(Theme.ink3)
             .padding(.horizontal, 4)
             .padding(.top, 8)
+    }
+}
+
+/// What a child or adult sees when they tap someone else in the family: who they are, nothing to manage.
+struct MemberPeekSheet: View {
+    @EnvironmentObject private var store: FamilyStore
+    let member: Member
+
+    var body: some View {
+        let progress = store.weekProgress(for: member.id)
+        VStack(spacing: 6) {
+            AvatarView(member: member, size: 72)
+                .padding(.top, 28)
+            Text(member.name)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .padding(.top, 6)
+            Pill(text: member.role.badge, foreground: Theme.ink2, background: Theme.surface2)
+            Text(member.isInvited ? "Invited · hasn't joined yet" : "\(progress.done) done this week")
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.ink2)
+                .padding(.top, 4)
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 20)
+        .background(Theme.background)
+        .presentationDetents([.height(250)])
+        .presentationDragIndicator(.visible)
+        .accessibilityElement(children: .combine)
     }
 }
 

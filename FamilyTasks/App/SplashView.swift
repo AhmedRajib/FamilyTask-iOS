@@ -42,7 +42,7 @@ struct SplashView: View {
                 .frame(height: iconSize)
 
                 VStack(spacing: 6) {
-                    Text("Kinflo")
+                    Text("Famtas")
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .foregroundStyle(Theme.ink)
                     Text("Tasks for the whole family")
@@ -57,7 +57,7 @@ struct SplashView: View {
         .opacity(leaving ? 0 : 1)
         .scaleEffect(leaving && !reduceMotion ? 1.06 : 1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Kinflo")
+        .accessibilityLabel("Famtas")
         .task { await play() }
     }
 

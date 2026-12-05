@@ -41,6 +41,9 @@ struct PremiumSuccessView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 60)
+                // iPad: a phone-width column in the middle.
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
 
@@ -59,6 +62,7 @@ struct PremiumSuccessView: View {
             .padding(.horizontal, 20)
             .padding(.top, 10)
             .padding(.bottom, 12)
+            .frame(maxWidth: 560)
         }
         .onAppear { withAnimation(.spring(response: 0.5, dampingFraction: 0.6).delay(0.1)) { appeared = true } }
     }

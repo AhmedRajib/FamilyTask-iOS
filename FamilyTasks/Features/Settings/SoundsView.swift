@@ -86,7 +86,7 @@ struct SoundsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Turn on notifications for Kinflo in Settings to hear reminders.")
+            Text("Turn on notifications for Famtas in Settings to hear reminders.")
         }
     }
 

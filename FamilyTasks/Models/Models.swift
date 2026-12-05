@@ -144,8 +144,8 @@ struct PremiumRequest: Identifiable, Codable, Hashable {
     var date: Date = .now
 }
 
-/// What Premium unlocks. `isAvailable` is false for features still being built —
-/// they're shown as "Soon" so the paywall never promises something that isn't there.
+/// What Premium unlocks. `isAvailable` is false for features still being built — they're
+/// left off the paywall (`shown`) so it never sells something that isn't there (App Review 2.1).
 enum PremiumFeature: String, Codable, CaseIterable, Identifiable {
     case locationReminders, customSounds, urgentRing, starsRewards
 
@@ -193,6 +193,9 @@ enum PremiumFeature: String, Codable, CaseIterable, Identifiable {
         case .starsRewards: false
         }
     }
+
+    /// The perks the paywall lists: only the ones that work today.
+    static var shown: [PremiumFeature] { allCases.filter(\.isAvailable) }
 
     static let freeLocationReminders = 2
 }

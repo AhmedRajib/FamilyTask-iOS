@@ -5,7 +5,7 @@ import UIKit
 
 /// "Continue with Google" without the Google SDK: Google's sign-in page in a system web sheet
 /// (ASWebAuthenticationSession) with PKCE, the flow Google documents for native iOS apps.
-/// The resulting ID token goes to the Kinflo server, which checks it against GOOGLE_CLIENT_IDS.
+/// The resulting ID token goes to the Famtas server, which checks it against GOOGLE_CLIENT_IDS.
 @MainActor
 final class GoogleSignIn: NSObject {
     /// The iOS OAuth client, read from GoogleService-Info.plist (`CLIENT_ID`). Firebase only writes

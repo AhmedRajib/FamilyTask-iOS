@@ -64,7 +64,7 @@ struct ActiveSubscription: Equatable {
     let expiresAt: Date
     let isTrial: Bool
     let willRenew: Bool
-    /// Sent to the Kinflo server, which checks it with Apple. Nil in previews.
+    /// Sent to the Famtas server, which checks it with Apple. Nil in previews.
     var transactionID: String? = nil
 }
 
@@ -72,7 +72,7 @@ struct ActiveSubscription: Equatable {
 /// StoreKitManager (copied, not shared). Prices always come from the App Store, so every
 /// country sees its own local price.
 ///
-/// Each verified transaction goes to the Kinflo server (`FamilyStore.activatePremium`), which
+/// Each verified transaction goes to the Famtas server (`FamilyStore.activatePremium`), which
 /// checks it with Apple and marks the whole family as Premium on every phone (including Android).
 final class PremiumStore: ObservableObject {
     static let shared = PremiumStore()

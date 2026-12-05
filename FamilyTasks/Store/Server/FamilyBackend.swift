@@ -1,7 +1,7 @@
 import Foundation
 import OSLog
 
-/// Where a family's changes go: the Kinflo server, or (debug demo) the on-device stand-in.
+/// Where a family's changes go: the Famtas server, or (debug demo) the on-device stand-in.
 protocol FamilyBackend: AnyObject {
     /// The demo family on this device only; debug tools like "Use the app as" are allowed.
     var isDemo: Bool { get }
@@ -10,7 +10,7 @@ protocol FamilyBackend: AnyObject {
     /// Adding someone needs the server: it makes their invite code.
     func addMember(_ store: FamilyStore, name: String, role: Role, colorHex: UInt32) async throws -> Member
     func newInvite(_ store: FamilyStore, for id: UUID, signOutDevices: Bool) async throws -> Invite
-    /// "Use Kinflo on another phone": a 5-minute, one-time code for myself.
+    /// "Use Famtas on another phone": a 5-minute, one-time code for myself.
     func makeLinkCode(_ store: FamilyStore) async throws -> LinkCode
     func cancelLinkCode(_ store: FamilyStore) async
 }
@@ -67,7 +67,7 @@ final class LocalBackend: FamilyBackend {
     }
 }
 
-/// The real thing: changes show at once, go to the Kinflo server in order (kept on disk while
+/// The real thing: changes show at once, go to the Famtas server in order (kept on disk while
 /// offline), and other people's changes come back through `GET /sync`.
 final class ServerBackend: FamilyBackend {
     weak var store: FamilyStore?

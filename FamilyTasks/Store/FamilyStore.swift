@@ -16,7 +16,7 @@ final class FamilyStore: ObservableObject {
     /// A change the server refused (e.g. someone else deleted the task first). Shown briefly.
     @Published var problem: String?
 
-    /// Sends every change to the Kinflo server (or the demo stand-in).
+    /// Sends every change to the Famtas server (or the demo stand-in).
     private let backend: FamilyBackend
 
     init(family: Family, tasks: [FamilyTask], currentMemberID: UUID, backend: FamilyBackend) {

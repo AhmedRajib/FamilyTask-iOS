@@ -114,7 +114,7 @@ struct InboxView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.ink)
                 if let time {
-                    Text(time.formatted(.relative(presentation: .named)))
+                    Text(time.agoText)
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.ink3)
                 }
@@ -138,7 +138,7 @@ struct InboxView: View {
                 Text("**\(who?.name ?? "Someone")** would like **\(request.feature.shortTitle)** \(request.feature.emoji)")
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.ink)
-                Text(request.date.formatted(.relative(presentation: .named)))
+                Text(request.date.agoText)
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.ink3)
                 HStack(spacing: 6) {
@@ -167,7 +167,7 @@ struct InboxView: View {
                     Text("**\(who?.name ?? "Someone")** asked you to add a place")
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.ink)
-                    Text([request.date.formatted(.relative(presentation: .named)),
+                    Text([request.date.agoText,
                           request.forTaskTitle.map { "for “\($0)”" }].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.ink3)
@@ -224,7 +224,7 @@ struct InboxView: View {
                 .background(tint, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 message.font(.system(size: 14)).foregroundStyle(Theme.ink)
-                Text((request.decidedAt ?? request.date).formatted(.relative(presentation: .named)))
+                Text((request.decidedAt ?? request.date).agoText)
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.ink3)
                 smallButton(request.status == .pending ? "Cancel request" : "OK", filled: false) {

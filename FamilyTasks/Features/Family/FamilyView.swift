@@ -5,7 +5,11 @@ struct FamilyView: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var gate: PremiumGate
     @EnvironmentObject private var session: AppSession
+    @Environment(\.layoutClass) private var layout
     @State private var appeared = false
+    /// A child or adult tapping someone else: name and role in a bottom popup, not the full profile.
+    @State private var peek: Member?
+    @State private var showTips = false
 
     var body: some View {
         ScrollView {
@@ -14,7 +18,8 @@ struct FamilyView: View {
                     ScreenTitle("Family")
                     Spacer()
                     #if DEBUG
-                    debugMenu
+                    // `-screenshots` hides it for App Store screenshots.
+                    if !ProcessInfo.processInfo.arguments.contains("-screenshots") { debugMenu }
                     #endif
                 }
                 .padding(.top, 8)
@@ -57,6 +62,15 @@ struct FamilyView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    // Not for children, so kids can't spend money by accident.
+                    if store.me.role != .child {
+                        RowDivider()
+                        Button { showTips = true } label: {
+                            DetailRow(icon: "cup.and.saucer.fill", tint: Color(hex: 0xA0673D),
+                                      title: "Support Famtas", value: "Buy a coffee")
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .card(padding: 0)
                 .padding(.vertical, 16)
@@ -72,7 +86,7 @@ struct FamilyView: View {
 
                 VStack(spacing: 0) {
                     ForEach(Array(store.family.members.enumerated()), id: \.element.id) { index, member in
-                        Button { router.push(.memberProfile(member.id)) } label: {
+                        Button { open(member) } label: {
                             MemberRow(member: member, isMe: member.id == store.me.id,
                                       progress: store.weekProgress(for: member.id),
                                       isShown: appeared,
@@ -95,6 +109,39 @@ struct FamilyView: View {
         .startsEntrance($appeared, isActive: router.tab == .family)
         .navigationTitle("Family")
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $peek) { member in
+            MemberPeekSheet(member: member)
+        }
+        .sheet(isPresented: $showTips) { TipJarSheet() }
+        #if DEBUG
+        // Simulator checks: `-tapMember Rajib` taps that row in the member list.
+        .onAppear {
+            let args = ProcessInfo.processInfo.arguments
+            if let i = args.firstIndex(of: "-tapMember"), i + 1 < args.count,
+               let member = store.family.members.first(where: { $0.name == args[i + 1] }) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { open(member) }
+            }
+            // `-openPaywall` opens Family Premium.
+            if args.contains("-openPaywall") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { premiumTapped() }
+            }
+            // `-openTips` opens Support Famtas.
+            if args.contains("-openTips") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showTips = true }
+            }
+        }
+        #endif
+    }
+
+    /// Only parents manage people, so children and adults only see other people's name and role:
+    /// a popup is enough. Parents (and anyone looking at themselves) get the full profile.
+    /// Expanded tablets already show the profile beside the list.
+    private func open(_ member: Member) {
+        if !store.permissions.canManageMembers && member.id != store.me.id && layout != .expanded {
+            peek = member
+        } else {
+            router.push(.memberProfile(member.id))
+        }
     }
 
     private var premiumValue: String {

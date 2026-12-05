@@ -125,7 +125,7 @@ struct JoinFamilyView: View {
                 .frame(maxHeight: .infinity)
             }
             if live {
-                Text("📷 Point at the Kinflo QR code")
+                Text("📷 Point at the Famtas QR code")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
@@ -154,7 +154,7 @@ struct JoinFamilyView: View {
         if scanned { return "Code scanned" }
         switch cameraAccess {
         case .notAsked, .allowed: return "Starting the camera…"
-        case .denied: return "Kinflo can't use the camera. Allow it in Settings, or type the code below."
+        case .denied: return "Famtas can't use the camera. Allow it in Settings, or type the code below."
         case .noCamera: return "Camera isn't available here. Type the code below."
         }
     }

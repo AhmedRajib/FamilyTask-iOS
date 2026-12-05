@@ -137,6 +137,11 @@ struct MainTabsView: View {
                 router.tab = .family
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { router.push(.linkPhone) }
             }
+            // `-useAs Sara` uses the demo family as that member (same as Debug → Use the app as).
+            if let i = args.firstIndex(of: "-useAs"), i + 1 < args.count, store.isDemo,
+               let member = store.family.members.first(where: { $0.name == args[i + 1] }) {
+                store.switchUser(to: member.id)
+            }
             // `-openMyProfile` opens my own member profile (Sign out / Delete my account).
             if args.contains("-openMyProfile") {
                 router.tab = .family

@@ -98,7 +98,7 @@ struct WelcomeView: View {
                     run { try await session.signInForTesting(name: testName.trimmingCharacters(in: .whitespaces)) }
                 }
             } message: {
-                Text("Local Kinflo server only. The same name signs in as the same person.")
+                Text("Local Famtas server only. The same name signs in as the same person.")
             }
             #endif
             .overlay {
@@ -119,7 +119,7 @@ struct WelcomeView: View {
             // One way in for both codes: a family invite or "use on another phone".
             // The server tells them apart, and the next screen shows which one it is.
             Button { path.append(.code) } label: {
-                (Text("Got a Kinflo code or QR? ").foregroundColor(Theme.ink2)
+                (Text("Got a Famtas code or QR? ").foregroundColor(Theme.ink2)
                  + Text("Scan or enter it").foregroundColor(Theme.brand).bold())
                     .font(.system(size: 14))
             }

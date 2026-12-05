@@ -123,7 +123,7 @@ struct InviteView: View {
     private func content(member: Member, invite: Invite) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                (Text("On \(member.name)'s phone, open Kinflo, tap ")
+                (Text("On \(member.name)'s phone, open Famtas, tap ")
                  + Text("Scan or enter it").bold()
                  + Text(" and scan this code."))
                     .font(.system(size: 15))
@@ -193,7 +193,7 @@ struct InviteView: View {
     }
 
     private func shareText(member: Member, invite: Invite) -> String {
-        "Join \(store.family.name) on Kinflo! Open the app, tap \"Join a family\" and enter this code: \(invite.code)\n(It works once and expires in 7 days.)"
+        "Join \(store.family.name) on Famtas! Open the app, tap \"Join a family\" and enter this code: \(invite.code)\n(It works once and expires in 7 days.)"
     }
 }
 

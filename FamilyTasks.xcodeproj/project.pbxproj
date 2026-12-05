@@ -245,7 +245,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "FamilyTasks-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Kinflo;
+				INFOPLIST_KEY_CFBundleDisplayName = Famtas;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the QR code from your family's invite.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -283,7 +283,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "FamilyTasks-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Kinflo;
+				INFOPLIST_KEY_CFBundleDisplayName = Famtas;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Scan the QR code from your family's invite.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

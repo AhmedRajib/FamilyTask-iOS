@@ -2,10 +2,10 @@ import SwiftUI
 
 /// Links the App Store requires on the payment screen.
 enum PremiumLinks {
-    /// Apple's standard licence agreement. Swap for your own terms if you publish them.
-    static let terms = URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!
-    /// Served by the Kinflo server (backend/src/routes/legal.routes.ts).
-    static let privacy: URL? = URL(string: "https://kinflo.duckdns.org/privacy")
+    /// Famtas Terms of Use (they link Apple's standard licence agreement too).
+    /// Served by the Famtas server (backend/src/routes/legal.routes.ts).
+    static let terms = URL(string: "https://famtas.safeguardnote.com/terms")!
+    static let privacy: URL? = URL(string: "https://famtas.safeguardnote.com/privacy")
 }
 
 extension PremiumPlan {
@@ -67,6 +67,8 @@ struct PaywallView: View {
 
     // MARK: - Paywall
 
+    private static let maxContentWidth: CGFloat = 560
+
     private var paywall: some View {
         VStack(spacing: 0) {
             topBar
@@ -79,9 +81,13 @@ struct PaywallView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
+                // iPad: a phone-width column in the middle, not plans stretched edge to edge.
+                .frame(maxWidth: Self.maxContentWidth)
+                .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
             cta
+                .frame(maxWidth: Self.maxContentWidth)
                 .reveal(appeared, order: 9, distance: 40)
         }
     }
@@ -128,7 +134,7 @@ struct PaywallView: View {
                 .padding(.top, 8)
                 .accessibilityAddTraits(.isHeader)
                 .reveal(appeared, order: 3)
-            Text("Everyone in **\(store.family.name)** gets Premium, on iPhone and Android.")
+            Text("Everyone in **\(store.family.name)** gets Premium, on all your family's devices.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.ink2)
                 .padding(.top, 6)
@@ -150,37 +156,40 @@ struct PaywallView: View {
         .accessibilityLabel(members.map(\.name).formatted(.list(type: .and)))
     }
 
+    /// Two per row; an odd last perk fills its row (same as Android).
     private var perks: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
-            ForEach(Array(PremiumFeature.allCases.enumerated()), id: \.element) { index, perk in
-                let highlighted = perk == feature
-                HStack(spacing: 7) {
-                    Text(perk.emoji).font(.system(size: 16))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(perk.title)
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(Theme.ink)
-                        if !perk.isAvailable {
-                            Text("Coming soon")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Theme.ink3)
-                        }
-                    }
-                    Spacer(minLength: 0)
+        let shown = PremiumFeature.shown
+        let rows = stride(from: 0, to: shown.count, by: 2).map { Array(shown[$0..<min($0 + 2, shown.count)]) }
+        return VStack(spacing: 6) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
+                HStack(spacing: 6) {
+                    ForEach(row) { perk in perkCell(perk) }
                 }
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 8)
-                .frame(maxHeight: .infinity)
-                .background(highlighted ? Theme.highSoft : Theme.surface,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(highlighted ? Theme.high : Theme.line, lineWidth: highlighted ? 1.5 : 1)
-                )
-                .reveal(appeared, order: 5 + index / 2, distance: 12)
+                .fixedSize(horizontal: false, vertical: true)
+                .reveal(appeared, order: 5 + rowIndex, distance: 12)
             }
         }
+    }
+
+    private func perkCell(_ perk: PremiumFeature) -> some View {
+        let highlighted = perk == feature
+        return HStack(spacing: 7) {
+            Text(perk.emoji).font(.system(size: 16))
+            Text(perk.title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            Spacer(minLength: 0)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(highlighted ? Theme.highSoft : Theme.surface,
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(highlighted ? Theme.high : Theme.line, lineWidth: highlighted ? 1.5 : 1)
+        )
     }
 
     private var plans: some View {

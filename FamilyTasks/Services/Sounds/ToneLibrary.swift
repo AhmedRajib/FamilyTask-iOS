@@ -101,7 +101,7 @@ enum ToneLibrary {
 
         var errorDescription: String? {
             switch self {
-            case .unreadable: "That file isn't a sound Kinflo can use. Try an MP3, M4A, WAV or AIFF file."
+            case .unreadable: "That file isn't a sound Famtas can use. Try an MP3, M4A, WAV or AIFF file."
             case .protected: "That song is copy-protected (for example from Apple Music), so it can't be used as a sound."
             }
         }
