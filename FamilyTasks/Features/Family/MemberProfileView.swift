@@ -298,7 +298,7 @@ struct MemberProfileView: View {
         case .signOutDevices: "Sign out \(member.name) everywhere?"
         case .remove: "Remove \(member.name)?"
         case .signOutSelf: "Sign out?"
-        case .deleteAccount: "Delete your account?"
+        case .deleteAccount: deletesFamily ? "Delete your account and \(store.family.name)?" : "Delete your account?"
         case nil: ""
         }
     }
@@ -310,9 +310,7 @@ struct MemberProfileView: View {
         case .remove: "Their profile is deleted. Tasks only they were doing are deleted too."
         case .signOutSelf: "You can sign back in any time with the same login."
         case .deleteAccount:
-            store.family.members.count <= 1
-                ? "Your account and your family, with all its tasks, are deleted for good. This can't be undone."
-                : "Your account and your profile in \(store.family.name) are deleted for good. Tasks only you were doing are deleted too. This can't be undone."
+            deleteAccountMessage
         }
     }
 
@@ -335,8 +333,34 @@ struct MemberProfileView: View {
         case .signOutSelf:
             Button("Sign out", role: .destructive) { session.signOut() }
         case .deleteAccount:
-            Button("Delete my account", role: .destructive) { deleteAccount() }
+            Button(deletesFamily && store.family.members.count > 1 ? "Delete account & family" : "Delete my account",
+                   role: .destructive) { deleteAccount() }
         }
+    }
+
+    /// Same rule as the server: the family goes with its only (joined) parent.
+    private var deletesFamily: Bool {
+        let me = store.me
+        guard store.family.members.count > 1 else { return true }
+        guard me.role == .parent else { return false }
+        return !store.family.members.contains { $0.id != me.id && $0.role == .parent && !$0.isInvited }
+    }
+
+    private var deleteAccountMessage: String {
+        let others = store.family.members.filter { $0.id != store.me.id }.map(\.name)
+        var text: String
+        if others.isEmpty {
+            text = "Your account and your family, with all its tasks, are deleted for good."
+        } else if deletesFamily {
+            let names = others.count <= 3 ? others.formatted(.list(type: .and)) : "\(others.count) other people"
+            text = "You're the only parent, so the whole family is deleted: every task, place and comment, and \(names) will be signed out. To keep the family, make someone else a parent first."
+        } else {
+            text = "Your account and your profile in \(store.family.name) are deleted for good. Tasks only you were doing are deleted too."
+        }
+        if deletesFamily && store.isPremium {
+            text += " Family Premium isn't cancelled by this: cancel it in Settings → Apple ID → Subscriptions."
+        }
+        return text + " This can't be undone."
     }
 
     private func deleteAccount() {

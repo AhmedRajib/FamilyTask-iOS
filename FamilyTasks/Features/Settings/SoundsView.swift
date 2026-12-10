@@ -120,6 +120,8 @@ struct SoundsView: View {
 /// Tapping a sound selects it and plays it.
 struct TonePickerView: View {
     let kind: ToneKind
+    @EnvironmentObject private var store: FamilyStore
+    @EnvironmentObject private var gate: PremiumGate
     @ObservedObject private var settings = SoundSettings.shared
     @StateObject private var player = TonePreviewPlayer()
     @State private var custom: [Tone] = []
@@ -137,7 +139,12 @@ struct TonePickerView: View {
                 SectionLabel("Built-in").padding(.bottom, 8)
                 toneList(ToneLibrary.builtIns(kind))
 
-                SectionLabel("My sounds").padding(.top, 24).padding(.bottom, 8)
+                HStack(spacing: 4) {
+                    SectionLabel("My sounds").fixedSize()
+                    if !store.isPremium { PremiumTag() }
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 24).padding(.bottom, 8)
                 if !custom.isEmpty {
                     toneList(custom).padding(.bottom, 10)
                 }
@@ -254,7 +261,9 @@ struct TonePickerView: View {
     }
 
     private var addButton: some View {
-        Button { showImporter = true } label: {
+        Button {
+            if gate.allows(.customSounds, in: store) { showImporter = true }
+        } label: {
             HStack(spacing: 10) {
                 if importing {
                     ProgressView().tint(Theme.brand)

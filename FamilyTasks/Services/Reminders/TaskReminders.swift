@@ -93,7 +93,7 @@ enum TaskReminders {
             content.interruptionLevel = .timeSensitive
             content.relevanceScore = 1
         }
-        content.sound = ToneLibrary.notificationSound(for: SoundSettings.shared.selected(ring ? .ringtone : .notification))
+        content.sound = ToneLibrary.notificationSound(for: SoundSettings.shared.effective(ring ? .ringtone : .notification))
         return content
     }
 

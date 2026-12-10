@@ -25,6 +25,14 @@ final class SoundSettings: ObservableObject {
         kind == .notification ? notificationToneID : ringtoneID
     }
 
+    /// The sound to actually play. "Your own sounds" is Premium: once Premium ends, a sound
+    /// added from Files plays the default instead (it stays in the list for when Premium returns).
+    func effective(_ kind: ToneKind) -> String {
+        let id = selected(kind)
+        guard id.hasPrefix("custom_"), !NotificationManager.shared.isPremiumNow else { return id }
+        return kind == .notification ? "Chime" : "Classic"
+    }
+
     func select(_ id: String, for kind: ToneKind) {
         if kind == .notification { notificationToneID = id } else { ringtoneID = id }
     }

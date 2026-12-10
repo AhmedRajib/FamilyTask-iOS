@@ -62,6 +62,7 @@ struct WireFamily: Decodable {
     let id: UUID
     let name: String
     let premium: PremiumStatus?
+    let locationRemindersUsed: Int?
 }
 
 struct WireMember: Decodable, Identifiable {
@@ -125,6 +126,7 @@ struct SyncResponse: Decodable {
             family.id = f.id
             family.name = f.name
             family.premium = f.premium
+            family.locationRemindersUsed = f.locationRemindersUsed
         }
         merge(members.map(map(\.member)), into: &family.members)
         merge(places, into: &family.places)

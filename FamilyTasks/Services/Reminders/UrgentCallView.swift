@@ -140,7 +140,7 @@ final class UrgentRinger {
         stop()
         stopAt = .now.addingTimeInterval(Self.maxRingSeconds)
         let settings = SoundSettings.shared
-        let toneID = settings.selected(.ringtone)
+        let toneID = settings.effective(.ringtone)
         if toneID != ToneLibrary.silentID, let url = ToneLibrary.fileURL(for: toneID) {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try? AVAudioSession.sharedInstance().setActive(true)

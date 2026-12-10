@@ -101,6 +101,9 @@ struct Family: Identifiable, Codable {
     var premiumRequests: [PremiumRequest]? = nil
     /// Children asking for new family places. Optional so older saved data still loads.
     var placeRequests: [PlaceRequest]? = nil
+    /// Location tasks this family has ever made (kept by the server). Free families get
+    /// `PremiumFeature.freeLocationReminders` for good; deleting or finishing one doesn't give it back.
+    var locationRemindersUsed: Int? = nil
 }
 
 // MARK: - Premium
@@ -180,7 +183,7 @@ enum PremiumFeature: String, Codable, CaseIterable, Identifiable {
 
     var blurb: String {
         switch self {
-        case .locationReminders: "Free families can have \(PremiumFeature.freeLocationReminders) location reminders at a time. Premium removes the limit."
+        case .locationReminders: "Free families can make \(PremiumFeature.freeLocationReminders) location reminders. Premium unlocks unlimited ones."
         case .customSounds: "Use any sound from your phone, like a voice note from Mum, for reminders and urgent tasks."
         case .urgentRing: "Urgent tasks ring full-screen until someone answers."
         case .starsRewards: "Earn stars for every chore and swap them for rewards your parents choose."

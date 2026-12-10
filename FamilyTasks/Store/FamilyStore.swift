@@ -164,6 +164,7 @@ final class FamilyStore: ObservableObject {
         if !permissions.canManageShortcuts, task.location?.custom != nil {
             task.location = nil
         }
+        if task.location != nil { countLocationReminder() }
         tasks.append(task)
         save(.createTask(task))
     }
@@ -197,6 +198,7 @@ final class FamilyStore: ObservableObject {
         }
         task.editedByID = currentMemberID
         task.editedAt = .now
+        if task.location != nil, old.location == nil { countLocationReminder() }
         tasks[i] = task
         save(.updateTask(task))
     }
@@ -560,13 +562,17 @@ final class FamilyStore: ObservableObject {
         tasks.contains { $0.status == .open && $0.location != nil && $0.assigneeIDs.contains(currentMemberID) }
     }
 
-    /// Open tasks with a location reminder — free families get `PremiumFeature.freeLocationReminders`.
-    var activeLocationReminderCount: Int {
-        tasks.filter { $0.location != nil && ($0.status == .open || $0.status == .requested) }.count
-    }
+    /// Location reminders this family has ever made. Free families get
+    /// `PremiumFeature.freeLocationReminders` for good: deleting or finishing one doesn't give it back.
+    var locationRemindersUsed: Int { family.locationRemindersUsed ?? 0 }
 
     var canAddLocationReminder: Bool {
-        isPremium || activeLocationReminderCount < PremiumFeature.freeLocationReminders
+        isPremium || locationRemindersUsed < PremiumFeature.freeLocationReminders
+    }
+
+    /// Counted straight away so the next one is checked right; the server's count wins on sync.
+    private func countLocationReminder() {
+        family.locationRemindersUsed = locationRemindersUsed + 1
     }
 
     /// Called after a parent subscribes (or on launch, when their subscription renewed).

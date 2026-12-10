@@ -4,6 +4,7 @@ import SwiftUI
 /// With `editingTaskID` it becomes "Edit Task": the same form, filled in, saving over the task.
 struct NewTaskView: View {
     @EnvironmentObject private var store: FamilyStore
+    @EnvironmentObject private var gate: PremiumGate
     @Environment(\.dismiss) private var dismiss
     let templateID: UUID?
     var editingTaskID: UUID? = nil
@@ -43,6 +44,16 @@ struct NewTaskView: View {
     /// True when a child picks an adult: the task goes as a request.
     private var isRequest: Bool {
         store.members(Array(assignees)).contains { perms.assignAbility(to: $0) == .request }
+    }
+
+    /// The task didn't have a place before, so adding one uses up one of the free family's slots.
+    private var addsLocationSlot: Bool { editingTask?.location == nil }
+
+    /// Free families get `PremiumFeature.freeLocationReminders` location tasks in total, for good
+    /// (the server enforces the same rule). Shows the paywall or "Ask a parent" when they're used up.
+    private func locationAllowed() -> Bool {
+        guard addsLocationSlot else { return true }
+        return gate.allows(.locationReminders, in: store, unlocked: store.canAddLocationReminder)
     }
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -401,7 +412,9 @@ struct NewTaskView: View {
             .disabled(dueDate == nil)
 
             RowDivider()
-            Button { showLocation = true } label: {
+            Button {
+                if location != nil || locationAllowed() { showLocation = true }
+            } label: {
                 DetailRow(icon: "mappin", tint: Theme.done, title: "Location", value: locationText,
                           valueColor: location == nil ? Theme.ink3 : Theme.ink)
             }
@@ -509,6 +522,8 @@ struct NewTaskView: View {
     }
 
     private func save() {
+        // A template can fill in a place, so check the free limit again before saving.
+        if location != nil, !locationAllowed() { return }
         if let original = editingTask {
             saveChanges(to: original)
             return
