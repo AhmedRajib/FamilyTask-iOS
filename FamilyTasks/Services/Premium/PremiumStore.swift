@@ -249,7 +249,9 @@ final class PremiumStore: ObservableObject {
                 expiresAt: expires,
                 isTrial: transaction.offerType == .introductory,
                 willRenew: willRenew,
-                transactionID: String(transaction.id)
+                // Xcode's local StoreKit testing makes fake purchases Apple's servers have never
+                // seen: never send those to the Famtas server (it can only refuse them).
+                transactionID: transaction.environment == .xcode ? nil : String(transaction.id)
             )
             if best == nil || expires > best!.expiresAt { best = found }
         }

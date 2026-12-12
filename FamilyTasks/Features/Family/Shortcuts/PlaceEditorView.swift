@@ -22,6 +22,8 @@ struct PlaceEditorView: View {
     @State private var didLoad = false
     @State private var confirmDelete = false
     @FocusState private var nameFocused: Bool
+    @FocusState private var searchFocused: Bool
+    @StateObject private var suggestions = PlaceSearch()
 
     private static let suggestions = ["🏠", "🏫", "🛒", "🏥", "👵", "⚽", "🕌"]
 
@@ -41,6 +43,9 @@ struct PlaceEditorView: View {
                 SectionLabel("Where is it?").padding(.top, 20).padding(.bottom, 8)
                 VStack(alignment: .leading, spacing: 10) {
                     searchField
+                    if searchFocused && !suggestions.results.isEmpty {
+                        suggestionList
+                    }
                     map
                     HStack {
                         SectionLabel("Radius · \(radiusText)")
@@ -99,6 +104,9 @@ struct PlaceEditorView: View {
             Text(deleteMessage(usedBy: placeID.map(store.templates(usingPlace:)) ?? [], losing: "a place"))
         }
         .onAppear(perform: load)
+        .startAtUserLocation($region, enabled: request == nil && existing == nil && !hasLocation) { suggestions.region = $0 }
+        .onChange(of: hasLocation) { _ in suggestions.region = region }
+        .animation(Theme.spring, value: searchFocused && !suggestions.results.isEmpty)
     }
 
     /// "Ali asked for this · for Swimming lesson · "The one next to the library""
@@ -129,16 +137,81 @@ struct PlaceEditorView: View {
             Image(systemName: "magnifyingglass").foregroundStyle(Theme.ink3)
             TextField("Search an address or place", text: $address)
                 .font(.system(size: 15))
+                .focused($searchFocused)
                 .submitLabel(.search)
-                .onSubmit(search)
-            if isSearching { ProgressView().controlSize(.small) }
+                .autocorrectionDisabled()
+                // Suggestions while typing (not when a pick fills the field in).
+                .onChange(of: address) { if searchFocused { suggestions.update(query: $0) } }
+                .onSubmit {
+                    if let first = suggestions.results.first { resolve(first) } else { search() }
+                }
+            if isSearching {
+                ProgressView().controlSize(.small)
+            } else if searchFocused && !address.isEmpty {
+                Button { address = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.ink3) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 10)
         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    private var suggestionList: some View {
+        VStack(spacing: 0) {
+            ForEach(suggestions.results.prefix(5), id: \.self) { result in
+                Button { resolve(result) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "mappin")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Theme.urgent)
+                            .frame(width: 26, height: 26)
+                            .background(Theme.urgentSoft, in: Circle())
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(result.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                            if !result.subtitle.isEmpty {
+                                Text(result.subtitle).font(.system(size: 12)).foregroundStyle(Theme.ink3)
+                            }
+                        }
+                        .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                RowDivider(leading: 40)
+            }
+        }
+        .transition(.opacity)
+    }
+
+    /// A tapped suggestion: find its exact spot and move the pin there.
+    private func resolve(_ completion: MKLocalSearchCompletion) {
+        searchFocused = false
+        suggestions.update(query: "")
+        isSearching = true
+        searchFailed = false
+        MKLocalSearch(request: MKLocalSearch.Request(completion: completion)).start { response, _ in
+            isSearching = false
+            guard let item = response?.mapItems.first else {
+                searchFailed = true
+                Haptic.error.play()
+                return
+            }
+            withAnimation(Theme.spring) {
+                region = RadiusMap.region(around: item.placemark.coordinate, radius: radius)
+                hasLocation = true
+            }
+            address = [completion.title, completion.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
+            if trimmedName.isEmpty { name = item.name ?? completion.title }
+        }
+    }
+
     private func search() {
+        searchFocused = false
         let query = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
         isSearching = true

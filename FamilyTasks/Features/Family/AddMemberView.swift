@@ -193,7 +193,7 @@ struct InviteView: View {
     }
 
     private func shareText(member: Member, invite: Invite) -> String {
-        "Join \(store.family.name) on Famtas! Open the app, tap \"Join a family\" and enter this code: \(invite.code)\n(It works once and expires in 7 days.)"
+        "Join \(store.family.name) on Famtas! Open the app, tap \"Scan or enter it\" and enter this code: \(invite.code)\n(It works once and expires in 7 days.)"
     }
 }
 

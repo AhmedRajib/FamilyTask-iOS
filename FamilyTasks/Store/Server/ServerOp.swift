@@ -89,3 +89,11 @@ enum ServerOp: Codable {
     private static func body<T: Encodable>(_ value: T) -> AnyEncodable { AnyEncodable(value) }
     private static func body(_ fields: [String: AnyEncodable]) -> AnyEncodable { AnyEncodable(fields) }
 }
+
+extension ServerOp {
+    /// "Check this App Store purchase": safe to drop on failure, it's re-sent on the next launch.
+    var isVerifyPurchase: Bool {
+        if case .verifyPurchase = self { return true }
+        return false
+    }
+}

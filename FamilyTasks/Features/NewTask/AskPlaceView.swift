@@ -125,6 +125,7 @@ struct AskPlaceView: View {
                 .background(Theme.background)
         }
         .onAppear(perform: load)
+        .startAtUserLocation($region, enabled: !hasPin) { search.region = $0 }
     }
 
     // MARK: - Search

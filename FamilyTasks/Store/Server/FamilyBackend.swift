@@ -223,7 +223,7 @@ final class ServerBackend: FamilyBackend {
                     try await api.call(r.method, r.path, body: r.body)
                     cache.outbox.removeFirst()
                     persist()
-                } catch let error as APIError where error.isTemporary {
+                } catch let error as APIError where error.isTemporary && !op.isVerifyPurchase {
                     scheduleRetry()
                     return
                 } catch let error as APIError where error.isSignedOut {
@@ -231,6 +231,9 @@ final class ServerBackend: FamilyBackend {
                     return
                 } catch {
                     // Refused (no permission, already gone…): drop it and put the phone back in step.
+                    // A purchase check that fails is dropped too, even when it's temporary: it must
+                    // never hold back the tasks behind it. The next launch sends it again
+                    // (the full sync below puts the server's Premium back on this phone).
                     cache.outbox.removeFirst()
                     cache.needsFullSync = true
                     persist()

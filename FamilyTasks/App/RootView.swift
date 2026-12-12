@@ -166,7 +166,9 @@ struct MainTabsView: View {
     private func syncPremium() async {
         let premium = PremiumStore.shared
         await premium.load()
-        guard store.permissions.canPay, let subscription = premium.subscription,
+        // Only real App Store purchases: an Xcode test purchase can't be checked by the server,
+        // so it must not make this phone look Premium when the rest of the family isn't.
+        guard store.permissions.canPay, let subscription = premium.subscription, subscription.transactionID != nil,
               subscription.expiresAt > (store.family.premium?.expiresAt ?? .distantPast) else { return }
         store.activatePremium(productID: subscription.productID,
                               expiresAt: subscription.expiresAt,

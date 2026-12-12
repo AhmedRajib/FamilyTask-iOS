@@ -59,7 +59,9 @@ struct LocationPickerView: View {
             }
         }
         .animation(Theme.spring, value: choice == nil)
+        .animation(Theme.spring, value: searchFocused && !query.isEmpty)
         .onAppear(perform: load)
+        .startAtUserLocation($region, enabled: choice == nil && !isKid && location == nil) { search.region = $0 }
     }
 
     // MARK: - Kids: family places + ask a parent (7e, 7h)
@@ -187,35 +189,42 @@ struct LocationPickerView: View {
 
                 SectionLabel(query.isEmpty ? "Somewhere new" : "Search results")
                     .padding(.top, 18).padding(.bottom, 8)
-                VStack(spacing: 0) {
-                    ForEach(search.results, id: \.self) { result in
-                        Button { resolve(result) } label: {
-                            resultRow(icon: "mappin", tint: Theme.urgent, soft: Theme.urgentSoft,
-                                      title: result.title, subtitle: result.subtitle)
-                        }
-                        .buttonStyle(.plain)
-                        RowDivider(leading: 58)
-                    }
-                    if !query.isEmpty && search.results.isEmpty && !search.isSearching {
-                        Text("No matches yet. Try a street, town or business name.")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.ink3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(14)
-                        RowDivider(leading: 14)
-                    }
-                    Button(action: dropPin) {
-                        resultRow(icon: "mappin.and.ellipse", tint: Theme.brand, soft: Theme.brandSoft,
-                                  title: "Drop a pin on the map", subtitle: "For places without an address")
-                    }
-                    .buttonStyle(.plain)
-                }
-                .card(padding: 0)
-                .overlay { if isResolving { ProgressView() } }
+                resultsList(showsDropPin: true)
             }
             .padding(20)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// Search matches (and "Drop a pin") as a card. Shared by the search step and the map step.
+    private func resultsList(showsDropPin: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(search.results, id: \.self) { result in
+                Button { resolve(result) } label: {
+                    resultRow(icon: "mappin", tint: Theme.urgent, soft: Theme.urgentSoft,
+                              title: result.title, subtitle: result.subtitle)
+                }
+                .buttonStyle(.plain)
+                RowDivider(leading: 58)
+            }
+            if !query.isEmpty && search.results.isEmpty && !search.isSearching {
+                Text("No matches yet. Try a street, town or business name.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.ink3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                RowDivider(leading: 14)
+            }
+            if showsDropPin {
+                Button(action: dropPin) {
+                    resultRow(icon: "mappin.and.ellipse", tint: Theme.brand, soft: Theme.brandSoft,
+                              title: "Drop a pin on the map", subtitle: "For places without an address")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .card(padding: 0)
+        .overlay { if isResolving { ProgressView() } }
     }
 
     private var searchField: some View {
@@ -268,21 +277,17 @@ struct LocationPickerView: View {
     private var chosenStep: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                searchField
+                if searchFocused && !query.isEmpty {
+                    resultsList(showsDropPin: false)
+                        .padding(.top, 8)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
                 RadiusMap(region: $region, radius: activeRadius,
                           isInteractive: isCustom, pinColor: isCustom ? Theme.urgent : Theme.ink)
                     .frame(height: 240)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(alignment: .topLeading) {
-                        Button { withAnimation(Theme.spring) { choice = nil } } label: {
-                            Label("Search again", systemImage: "magnifyingglass")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(.regularMaterial, in: Capsule())
-                        }
-                        .padding(10)
-                    }
+                    .padding(.top, 10)
                     .accessibilityLabel(isCustom ? "Map. Drag to move the pin." : "Map")
 
                 if isCustom {
